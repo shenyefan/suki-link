@@ -24,6 +24,10 @@ export default [
       '.edgeone',
       'dist',
       '.claude',
+      '.wrangler',
+      '.nitro',
+      '.tanstack',
+      'edge-functions',
     ],
   },
 ]

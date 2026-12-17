@@ -1,0 +1,21 @@
+import '@tanstack/react-start/server-only'
+import { createAuth } from '#/lib/auth'
+
+let instance: Promise<ReturnType<typeof createAuth>> | undefined
+export function getAuth() {
+  return (instance ??= import('#platform').then(({ platform }) =>
+    createAuth(platform),
+  ))
+}
+export async function currentAdmin(headers: Headers) {
+  // 匿名请求没有会话凭据，不必初始化数据库连接。
+  if (!headers.get('cookie')) return null
+  const { platform } = await import('#platform')
+  const session = await (await getAuth()).api.getSession({ headers })
+  if (
+    !session ||
+    !platform.adminEmails.has(session.user.email.trim().toLowerCase())
+  )
+    return null
+  return { email: session.user.email, name: session.user.name }
+}

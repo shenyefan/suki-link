@@ -7,8 +7,8 @@
 本分支从空提交开始重建边缘短链系统，项目骨架由 TanStack 官方 CLI（`@tanstack/cli create`）生成，不继承 `old` 分支的代码与目录结构。
 
 - **目标**：同一套代码可选择部署到 Node 服务器、Cloudflare、腾讯云 EdgeOne Pages 或 Vercel。每次部署只选一个目标，各部署的运行时数据互相独立；共用的是代码、表结构、迁移与 KV 键格式。
-- **多平台写法参考**：同级仓库 `../suki-auth`（同为 TanStack Start 重建项目，四个目标已真实部署验证）。平台层、`DEPLOY_TARGET` 构建切换、远程数据库、Better Auth 接入、目录与前端规范都沿用它的做法；需要时直接读它的 `CLAUDE.md`、`vite.config.ts`、`src/server/platform/`。
-- **业务参考**：`old` 分支（Next.js + EdgeOne KV）是业务规则的事实来源。需要时用 `git show old:<path>` 读取（重点：`src/app/[slug]/route.ts`、`src/server/link.ts`、`src/app/api/links/**`、`openapi.json`），不把旧实现原样复制进来。
+- **多平台写法参考**：同级仓库 `../suki-auth`（同为 TanStack Start 重建项目）。平台层、`DEPLOY_TARGET` 构建切换、远程数据库、Better Auth 接入、目录与前端规范都沿用它的做法；需要时直接读它的 `CLAUDE.md`、`vite.config.ts`、`src/server/platform/`。
+- **业务参考**：`old` 分支（Next.js + EdgeOne KV）是业务规则的事实来源。需要时用 `git show origin/old:<path>` 读取（重点：`src/app/[slug]/route.ts`、`src/server/link.ts`、`src/app/api/links/**`、`openapi.json`），不把旧实现原样复制进来。
 
 ### 1.1 阶段
 
@@ -29,10 +29,10 @@
 | 全栈框架 | TanStack Start（React 19、TanStack Router 文件路由、Server Functions / Server Routes）                                   |
 | 构建     | Vite 8；部署集成见 §4                                                                                                    |
 | 认证     | Better Auth（只用 `genericOAuth` 接入 SUKI ID）；`tanstackStartCookies()` 必须是 `plugins` 数组的最后一项                |
-| 数据库   | SQLite 系列（`node:sqlite`、D1、libSQL）及 PostgreSQL，经 Kysely（与 suki-auth 相同）                                    |
+| 数据库   | Kysely，Node / Makers 用 PostgreSQL，D1 / Turso 用 SQLite 方言，见 DATA.md §1                                            |
 | 访问统计 | EdgeOne：TEO API（官方 SDK `tencentcloud-sdk-nodejs-teo`）；Cloudflare：GraphQL Analytics API；Vercel / Node：数据库计数 |
 | KV       | Cloudflare Workers KV、EdgeOne Pages KV、Upstash Redis（Vercel / Node 可选），见 §4                                      |
-| UI       | Tailwind CSS 4；shadcn 组件；图标 Lucide；字体 Geist 自托管（P2）                                                        |
+| UI       | Tailwind CSS 4；HeroUI v3 组件；图标 Lucide；字体 Geist 自托管（P2）                                                     |
 | 校验     | Zod                                                                                                                      |
 | 测试     | Vitest                                                                                                                   |
 | 质量     | ESLint（`@tanstack/eslint-config`）、Prettier（无分号、单引号）、TypeScript                                              |
@@ -67,12 +67,12 @@
 
 构建目标由环境变量 `DEPLOY_TARGET` 选择（默认 `node`），`vite.config.ts` 据此加载该平台官方推荐的 TanStack Start 集成，并把 `#platform` 指向对应实现（写法同 suki-auth）：
 
-| `DEPLOY_TARGET` | 构建集成                  | 数据库                            | KV                                                      | 跳转入口                                     |
-| --------------- | ------------------------- | --------------------------------- | ------------------------------------------------------- | -------------------------------------------- |
-| `node`          | Nitro `node-server`       | SQLite 文件 / libSQL / PostgreSQL | 可选 Upstash Redis；未配置时为 `null`（跳转读数据库）   | TanStack 服务端路由                          |
-| `cloudflare`    | `@cloudflare/vite-plugin` | D1（绑定 `DB`）                   | Workers KV（绑定 `LINKS`）                              | TanStack 服务端路由（运行在 Worker，即边缘） |
-| `edgeone`       | Nitro `edgeone-pages`     | libSQL / PostgreSQL               | EdgeOne KV（全局变量 `links_kv`，只能在边缘运行时访问） | 边缘运行时直接读 KV（方案见 §4.3）           |
-| `vercel`        | Nitro `vercel`            | libSQL / PostgreSQL               | Upstash Redis（Vercel Marketplace 集成）                | TanStack 服务端路由                          |
+| `DEPLOY_TARGET` | 构建集成                  | 数据库            | KV                                                    | 跳转入口                                     |
+| --------------- | ------------------------- | ----------------- | ----------------------------------------------------- | -------------------------------------------- |
+| `node`          | Nitro `node-server`       | PostgreSQL        | 可选 Upstash Redis；未配置时为 `null`（跳转读数据库） | TanStack 服务端路由                          |
+| `cloudflare`    | `@cloudflare/vite-plugin` | D1（绑定 `DB`）   | Workers KV（绑定 `LINKS`）                            | TanStack 服务端路由（运行在 Worker，即边缘） |
+| `edgeone`       | Nitro `edgeone-pages`     | Makers PostgreSQL | EdgeOne KV（`links_kv`）                              | 边缘直接读 KV（§4.3）                        |
+| `vercel`        | Nitro `vercel`            | Marketplace Turso | Upstash Redis（Vercel Marketplace 集成）              | TanStack 服务端路由                          |
 
 - Cloudflare 不走 Nitro，原因同 suki-auth（Nitro 3 的 miniflare 开发运行时会加载两份 React）。
 - Vercel 不用 Edge Config：它为读优化，但写入经管理 API、容量小，不适合随时增删的链接。
@@ -82,15 +82,15 @@
 
 运行时差异集中在 `src/server/platform/`。接口只覆盖已识别的真实差异，每个成员都必须有当前消费者：
 
-| 成员               | 用途                                   | node                 | cloudflare         | edgeone                    | vercel            |
-| ------------------ | -------------------------------------- | -------------------- | ------------------ | -------------------------- | ----------------- |
-| `database`         | Better Auth 与业务数据                 | 本地 SQLite 或远程库 | `env.DB`（D1）     | libSQL HTTP 或 pg 连接池   | 同 edgeone        |
-| `secret`           | `BETTER_AUTH_SECRET`                   | `process.env`        | Worker env         | `process.env`              | `process.env`     |
-| `ipAddressHeaders` | 取客户端 IP（限流、会话记录）          | `x-forwarded-for`    | `cf-connecting-ip` | `eo-connecting-ip`         | `x-forwarded-for` |
-| `kv`               | 跳转投影的读写，或 `null`              | Upstash 或 `null`    | `env.LINKS`        | 经 KV 桥接边缘函数（§4.3） | Upstash           |
-| `sukiId`           | SUKI ID 地址、Client ID、Client Secret | `process.env`        | Worker env         | `process.env`              | `process.env`     |
-| `adminEmails`      | 允许登录后台的邮箱（§6.2）             | `process.env`        | Worker env         | `process.env`              | `process.env`     |
-| `analytics`        | 访问统计来源（§6.4）                   | `database`           | `cloudflare`       | `teo`                      | `database`        |
+| 成员               | 用途                                   | node              | cloudflare         | edgeone                    | vercel                      |
+| ------------------ | -------------------------------------- | ----------------- | ------------------ | -------------------------- | --------------------------- |
+| `database`         | Better Auth 与业务数据                 | `pg` 连接池       | `env.DB`（D1）     | `@edgeone/makers-pg` RPC   | `@tursodatabase/serverless` |
+| `secret`           | `BETTER_AUTH_SECRET`                   | `process.env`     | Worker env         | `process.env`              | `process.env`               |
+| `ipAddressHeaders` | 取客户端 IP（限流、会话记录）          | `x-forwarded-for` | `cf-connecting-ip` | `eo-connecting-ip`         | `x-forwarded-for`           |
+| `kv`               | 跳转投影的读写，或 `null`              | Upstash 或 `null` | `env.LINKS`        | 经 KV 桥接边缘函数（§4.3） | Upstash                     |
+| `sukiId`           | SUKI ID 地址、Client ID、Client Secret | `process.env`     | Worker env         | `process.env`              | `process.env`               |
+| `adminEmails`      | 允许登录后台的邮箱（§6.2）             | `process.env`     | Worker env         | `process.env`              | `process.env`               |
+| `analytics`        | 访问统计来源（§6.4）                   | `database`        | `cloudflare`       | `teo`                      | `database`                  |
 
 `kv` 的接口只有 `get`、`put`、`delete`、`list`（只返回键名，供重建边缘数据使用），值一律为字符串（JSON）。
 
@@ -101,6 +101,8 @@
 - 接口新增成员前，先说明哪个功能需要它、各平台的实现方式。
 
 ### 4.3 EdgeOne 的跳转与 KV 写入
+
+P0 目前只生成固定路径的桥接函数，每批 1–50 项，按顺序执行，无事务保证。边缘中间件和动态路由的优先级仍待平台实测。
 
 EdgeOne KV 只能在边缘运行时（Edge Functions / 中间件，V8）访问，而 Nitro 产物是云函数（Node）。因此：
 
@@ -143,8 +145,8 @@ EdgeOne KV 只能在边缘运行时（Edge Functions / 中间件，V8）访问�
 
 后台**只能经 SUKI ID（suki-auth 的 OIDC Provider）登录**，没有密码、注册或初始化页。访客访问短链不需要登录。
 
-- **服务端**：Better Auth 只启用 `genericOAuth`（`emailAndPassword` 关闭），提供商 `providerId: 'suki-id'`，`discoveryUrl` 为 `<SUKI_ID_URL>/api/auth/.well-known/openid-configuration`，`pkce: true`（suki-auth 强制 S256），`scopes: ['openid', 'profile', 'email']`。回调地址 `<BETTER_AUTH_URL>/api/auth/oauth2/callback/suki-id`，需在 SUKI ID 后台的 OIDC 客户端里登记。
-- **浏览器端**：统一用 `src/lib/auth-client.ts` 的 `authClient`（`genericOAuthClient()` 插件），登录调用 `authClient.signIn.oauth2({ providerId: 'suki-id', callbackURL })`，退出调用 `authClient.signOut()`；不在组件里拼接 `/api/auth/*` 请求。
+- **服务端**：Better Auth 只启用 `genericOAuth`（`emailAndPassword` 关闭），提供商 `providerId: 'suki-id'`，`discoveryUrl` 为 `<SUKI_ID_URL>/api/auth/.well-known/openid-configuration`，`pkce: true`（suki-auth 强制 S256），`scopes: ['openid', 'profile', 'email']`。回调地址 `<BETTER_AUTH_URL>/api/auth/callback/suki-id`，需在 SUKI ID 后台的 OIDC 客户端里登记。
+- **浏览器端**：统一用 `src/lib/auth-client.ts` 的 `authClient`，登录调用 `authClient.signIn.social({ provider: 'suki-id', callbackURL })`，退出调用 `authClient.signOut()`；不在组件里拼接 `/api/auth/*` 请求。
 - **授权**：SUKI ID 上的任何用户都能完成认证，因此后台另设邮箱白名单 `ADMIN_EMAILS`（逗号分隔）：`databaseHooks.user.create.before` 拒绝白名单外的邮箱建号（回调经 `?error=` 回到登录页）；`adminMiddleware` 每次请求再核对会话用户邮箱仍在白名单内，移出白名单立即失效。
 - **登录守卫**：`/dashboard` 的 `beforeLoad` 经 TanStack Query 读取会话（写法同 suki-auth `_workspace`），未登录时 `redirect({ to: '/login', search: { redirect } })`；回跳只接受站内相对路径。
 - **挂载**：Handler 在文件路由 `src/routes/api/auth/$.ts`，GET/POST 都转发给 `auth.handler(request)`。`src/lib/auth.ts` 只导出 `createAuth(platform)`；共用的懒加载实例在 `src/server/auth.ts`（`getAuth`），认证路由与服务端函数都从这里取。
@@ -175,7 +177,7 @@ EdgeOne KV 只能在边缘运行时（Edge Functions / 中间件，V8）访问�
 - 统计服务端函数挂 `adminMiddleware`；上游报错以 `{ error }` 返回，不含凭据。
 - 三种来源计的都是请求次数，包含爬虫，不区分独立访客；界面不做换算。
 
-**EdgeOne：TEO**（沿用 `old` 的做法，参考 `git show old:src/server/monitoring.ts` 与 `old:src/app/api/monitoring/**`）
+**EdgeOne：TEO**（沿用 `old` 的做法，参考 `git show origin/old:src/server/monitoring.ts` 与 `old:src/app/api/monitoring/**`）
 
 - 凭据：设置页填写 SecretId、SecretKey、地域（默认 `ap-guangzhou`）、站点 ZoneId（留空时自动选 Pages 默认站点 `default-pages-zone`）与云函数名（可选），存 `setting.teo`。
 - 域名过滤固定为 `BETTER_AUTH_URL` 的主机名；单链接用 `url` 等于 `/<slug>` 过滤。
@@ -190,6 +192,8 @@ EdgeOne KV 只能在边缘运行时（Edge Functions / 中间件，V8）访问�
 - 请求用 `fetch` 直接调用 `https://api.cloudflare.com/client/v4/graphql`，不引入 SDK。
 
 **Vercel / Node：数据库计数**
+
+P0 已验证请求上下文接收 waitUntil 的 Promise，线上响应后的实际执行与落库仍待验证。
 
 - 只在跳转成功（§5 第 7、8 步）且方法为 `GET` 时计一次；状态页跳转与 `HEAD` 不计。
 - 跳转先返回响应，计数经 `platform.analytics.defer` 在响应之后写入，不阻塞跳转；写入失败只记日志。
@@ -225,7 +229,7 @@ EdgeOne KV 只能在边缘运行时（Edge Functions / 中间件，V8）访问�
 
 - **访客**：密码页 `/password`、确认页 `/confirm`、`/expired`、`/not-found`、站点首页 `/`
 - **认证**：登录 `/login`（只有“使用 SUKI ID 登录”一个操作，回调失败经 `?error=` 提示一次）
-- **后台**（`/dashboard`）：链接列表（搜索、排序、滚动加载）、创建 / 编辑弹窗（slug 随机生成、过期时间、密码、确认、遮蔽、查询参数透传）、复制短链与二维码、删除确认；导入导出；统计（§6.4，时间范围切换、按 slug 筛选、时序图、地区分布、Top 列表，EdgeOne 另有附加面板）；设置（跳转状态码、主页地址、默认 slug 长度、追加保留词、密码访问有效期、统计凭据、重建边缘数据）
+- **后台**（`/dashboard`）：链接卡片网格（搜索、排序、滚动加载）、创建 / 编辑弹窗（slug 随机生成、过期时间、密码、确认、遮蔽、查询参数透传）、复制短链与二维码、删除确认；导入导出；统计（§6.4，时间范围切换、按 slug 筛选、时序图、地区分布、Top 列表，EdgeOne 另有附加面板）；设置（跳转状态码、主页地址、默认 slug 长度、追加保留词、密码访问有效期、统计凭据、重建边缘数据）
 
 ## 10. 技能
 
@@ -235,7 +239,8 @@ EdgeOne KV 只能在边缘运行时（Edge Functions / 中间件，V8）访问�
 - **Better Auth**：`.claude/skills/better-auth-best-practices`、`create-auth`、`better-auth-security-best-practices`。
 - **Cloudflare**：`.claude/skills/wrangler`、`workers-best-practices`、`frameworks-on-cloudflare`。
 - **EdgeOne**：用户级技能 `edgeone-makers-tools`（KV、边缘函数、中间件、CLI）。
-- **UI**：`.claude/skills/ui-ux-pro-max`（设计风格）、`.claude/skills/shadcn`（组件选用与组合）。
+- **UI**：`heroui-react`、`heroui-theming`，设计复核用 `ui-ux-pro-max`。
+- **存储**：`turso-cloud`、`upstash-redis-js`，Makers 查 `edgeone-makers-tools` 的 makers-storage 与 suki-auth 平台实现。
 - 第三方技能的来源见 `.claude/skills/SOURCES.md`。技能与官方文档冲突时，以已安装版本的实际行为为准，并在 TODO.md 记录。
 
 ## 11. 前端任务额外要求
@@ -243,7 +248,7 @@ EdgeOne KV 只能在边缘运行时（Edge Functions / 中间件，V8）访问�
 - 优先从 `ui-ux-pro-max` 选择最合适的设计风格，再根据该技能制作前端页面；未安装时先查找并安装，读取后再设计。
 - 需要图标时统一使用 **Lucide**。品牌标识使用本地 SVG 资产，它是品牌资产，不算图标。
 - 视觉风格为 Vercel 的 Geist 设计语言，后台结构对标 Vercel 控制台（2026-11-23 用户决定）：近白画布与近黑墨色、1px 细线承担全部结构、Geist Sans / Geist Mono、公开页的网格渐变是唯一装饰。设计品质对标 Vercel 官网与控制台本身，细节以 DESIGN.md 为准。
-- 公开页（首页、登录、访客页）与后台是两种界面：公开页用居中大标题 + 胶囊按钮，后台是左侧可折叠侧边栏（shadcn `Sidebar`）+ 顶栏面包屑的控制台，用 6px 方角控件，二者不混用。
+- 公开页（首页、登录、访客页）与后台是两种界面：公开页用居中大标题 + 胶囊按钮，后台是左侧可折叠侧边栏（HeroUI 组合导航）+ 顶栏面包屑的控制台，用 6px 方角控件，二者不混用。
 - 绝对禁止在前端页面填入任何描述性文本、解释性副标题、引导性小字。
 - 绝对禁止在前端页面使用包含“不是”的转折句子。
 - 页面仍须保留操作必要的准确名称、输入标签、状态和错误反馈，以及可访问性、键盘操作和减少动画支持；不得借此添加被禁止的说明文案。
@@ -251,15 +256,15 @@ EdgeOne KV 只能在边缘运行时（Edge Functions / 中间件，V8）访问�
 补充约定：
 
 - 不跳过 DESIGN.md；新增组件先在 DESIGN.md 定义 token 与尺寸，再实现。
-- 组件一律优先使用 shadcn 官方组件，改动前加载 `.claude/skills/shadcn` 技能，按其组合规则实现（如菜单项包进 `DropdownMenuGroup`、按钮图标加 `data-icon`、破坏性确认用 `AlertDialog`）。风格为 `radix-luma`（`components.json`），组件按 DESIGN.md 就地改样式；`styles.css` 必须 `@import 'shadcn/tailwind.css'`，它提供 `data-open`、`data-active`、`data-horizontal` 等组件依赖的变体。
-- 复用 `src/components/ui` 中的基础组件，不在页面中复制基础组件。新增组件用 `pnpm dlx shadcn@latest add <name>`；不要运行 `shadcn init`（它会按 RSC/Next 默认值改写配置）。当前 shadcn CLI 会把 `cn` 写成 `from "cn"`，添加后改为 `from '#/lib/utils'`，并确认未引入 `cn`、`next-themes` 等多余依赖。`src/lib/utils.ts` 保持官方原版，不向 tailwind-merge 注册自定义类。
-- shadcn 语义类名与 DESIGN.md token 的映射见 DESIGN.md「Implementation mapping」；DESIGN.md 的 `muted` 是文字色，对应 `text-muted-foreground`。
+- 公开页、登录、后台和弹层统一直接使用 `@heroui/react` v3。用 HeroUI 组合导航、命令菜单和业务卡片，保留组件键盘与焦点行为。
+- `styles.css` 先导入 `tailwindcss`，再导入 `@heroui/styles`，最后按 DESIGN.md 覆盖两套完整主题，包括浮层、表单与交互状态。
+- 链接管理参照 `origin/old:src/app/dashboard/links/page.tsx` 的卡片信息与操作。列数由容器可用宽度决定，禁止按设备或断点规定列数。
 - 字号用 `styles.css` 的 `type-*` 工具类（`type-title-lg`、`type-body-sm`、`type-label`、`type-mono` 等），不覆盖 `--text-*` 主题键；新增字号时同样定义为 `@utility type-*`。
-- 表单字段一律用官方组合：`<Field data-invalid>` + `<FieldLabel htmlFor>` + `<Input id aria-invalid aria-describedby>` + `<FieldError id>`。标签位于输入框上方（不用浮动标签）；带前缀的输入（slug）与密码框用 InputGroup 组合。不另建字段包装组件。
-- `src/components/` 只放 shadcn 的 `ui/`，项目组件按业务域放进 `src/features/`。弹窗的标题区与底部操作条按 DESIGN.md「dialog」写成共用组件；每屏只有一个主操作按钮。细线、阴影等样式直接写在组件类名里（`border-border`、`shadow-floating` 等），不另设类名常量文件。可复用的逻辑（会话、主题、`serverCall`、motion 写法）参照 suki-auth `src/features/` 的同职责实现，视觉按本项目 DESIGN.md 重做。
+- 表单用 HeroUI TextField、Label、Input / InputGroup、FieldError 组合，标签位于输入框上方。
+- 项目组件按业务域放进 `src/features/`。弹窗的标题区与底部操作条按 DESIGN.md「dialog」写成共用组件；每屏只有一个主操作按钮。细线、阴影等样式直接写在组件类名里（`border-border`、`shadow-floating` 等），不另设类名常量文件。可复用的逻辑（会话、主题、`serverCall`、motion 写法）参照 suki-auth `src/features/` 的同职责实现，视觉按本项目 DESIGN.md 重做。
 - 主题：默认跟随系统，`<html data-theme>` 固定浅 / 深色（选择存 localStorage，`ScriptOnce` 在首帧前应用）；`dark:` 变体在 `styles.css` 中按同一规则重定义。
 - 动效克制：按钮与卡片悬停只改变颜色、边框与投影，不位移、不跟随指针。
-- 动画一律用 `motion`（`motion/react`），通用写法在 `src/lib/motion.tsx`：入场 `rise()`；区域内容切换 `Crossfade`（骨架屏 / 错误 / 空状态 / 数据交叉淡入；传 `index` 时按选项顺序左右滑动）；多步切换 `StepSwap`（传全部步骤的 `order`，后退反向）；左右切换的移动距离用 `distance` 显式指定（取值见 DESIGN.md「Motion」），位移用弹簧走完整段、透明度 200ms 内到位，不要让位移与透明度共用一条前冲的缓动；就地展开 `Expand`。切换一律用 `AnimatePresence mode="popLayout"` + `custom` 方向，容器高度跟随新内容。分段控件面板（`ui/tabs.tsx`）由 `Tabs` 记录选中项与方向，`TabsContent` 按 Radix 官方 `forceMount` 用法交给 AnimatePresence。面板不能是 `flex-1`（纵向 flex 里会让高度过渡失效）。`rise()` 在路由 View Transition 进行中不播放。后台页面切换用路由原生 View Transitions（`router.tsx` 的 `defaultViewTransition`，150ms 淡入淡出，动画在 `styles.css`），这是 `styles.css` 中唯一自定义的 `@keyframes`；不要用克隆 DOM 等方式模拟退场。弹窗的流程状态（步骤、编辑态）放在 `DialogContent` 内的组件里，关闭后随内容卸载、下次打开从头开始，不在关闭时重置。CSS 只另外保留状态颜色过渡、按钮按压缩放与 shadcn 组件自带的动画。减少动画由根路由 `<MotionConfig reducedMotion="user">` 统一处理。跳过首屏动画用 `useFirstRender()`，不要用 `<AnimatePresence initial={false}>`：它会经上下文跳过首个子项内部所有之后挂载的 motion 入场动画。
+- 动画一律用 `motion`（`motion/react`），通用写法在 `src/lib/motion.tsx`：入场 `rise()`；区域内容切换 `Crossfade`（骨架屏 / 错误 / 空状态 / 数据交叉淡入；传 `index` 时按选项顺序左右滑动）；多步切换 `StepSwap`（传全部步骤的 `order`，后退反向）；左右切换的移动距离用 `distance` 显式指定（取值见 DESIGN.md「Motion」），位移用弹簧走完整段、透明度 200ms 内到位，不要让位移与透明度共用一条前冲的缓动；就地展开 `Expand`。切换一律用 `AnimatePresence mode="popLayout"` + `custom` 方向，容器高度跟随新内容。分段控件使用 HeroUI Tabs。面板不能是 `flex-1`（纵向 flex 里会让高度过渡失效）。`rise()` 在路由 View Transition 进行中不播放。后台页面切换用路由原生 View Transitions（`router.tsx` 的 `defaultViewTransition`，150ms 淡入淡出，动画在 `styles.css`），这是 `styles.css` 中唯一自定义的 `@keyframes`；不要用克隆 DOM 等方式模拟退场。弹窗的流程状态（步骤、编辑态）放在 `Modal.Dialog` 内的组件里，关闭后随内容卸载、下次打开从头开始，不在关闭时重置。CSS 只另外保留状态颜色过渡、按钮按压缩放与 HeroUI v3 组件自带的动画。减少动画由根路由 `<MotionConfig reducedMotion="user">` 统一处理。跳过首屏动画用 `useFirstRender()`，不要用 `<AnimatePresence initial={false}>`：它会经上下文跳过首个子项内部所有之后挂载的 motion 入场动画。
 - 页面导航用 Router 的 `Link` / `useNavigate`；每个页面是独立路由，不用查询参数切换页面内容。
 - 服务端数据缓存用 TanStack Query（官方 CLI add-on `tanstack-query`：`getContext` 每次 `getRouter` 新建 `QueryClient`，`router.tsx` 调用 `setupRouterSsrQueryIntegration`），不手写缓存。带 loader 的页面在路由文件定义 `queryOptions`，loader 用 `ensureQueryData({ ..., revalidateIfStale: true })`（有缓存时立即切换、后台刷新，首次访问才等待并显示骨架），组件用 `useSuspenseQuery` 读取；写入后用 `queryClient.invalidateQueries({ queryKey })` 刷新，不用 `router.invalidate()`。
 - 浏览器验收：`/tmp` 下的 Playwright 截图脚本不入库；验收矩阵为 390 / 820 / 1280 / 1600px × 浅色 / 深色，并检查横向溢出与减少动画。
@@ -285,22 +290,20 @@ src/
     dashboard/index.tsx     # 链接
     dashboard/analytics.tsx | settings.tsx
     api/auth/$.ts           # Better Auth handler
-  components/ui/            # 只放 shadcn 组件（按 DESIGN.md 就地改样式）
   features/
     auth/                   # session.functions.ts（getSession、adminMiddleware）、redirect.ts（站内回跳）、error-view.tsx
-    workspace/              # ConsoleShell（shadcn Sidebar 侧边栏 + 顶栏面包屑）、命令菜单、PageHeader、弹窗标题与操作条、theme、page-transition
-    links/                  # links.functions.ts、link-input.ts（slug 规则、保留表、表单与服务端共用 Zod）、链接列表与弹窗、二维码、导入导出
+    workspace/              # ConsoleShell（HeroUI 侧边栏 + 顶栏面包屑）、命令菜单、PageHeader、弹窗标题与操作条、theme、page-transition
+    links/                  # links.functions.ts、link-input.ts（slug 规则、保留表、表单与服务端共用 Zod）、链接卡片网格与弹窗、二维码、导入导出
     visitor/                # visitor.functions.ts（密码校验、确认页目标）、公开页组件、mesh-gradient.tsx（公开页共用）
     analytics/              # analytics.functions.ts、时序图、地图与 Top 列表、EdgeOne 附加面板
     settings/               # settings.functions.ts、settings-input.ts、settings-form.tsx
   lib/
     auth.ts                 # createAuth(platform)：Better Auth 配置（server-only）
-    auth-client.ts          # Better Auth 浏览器 client（genericOAuthClient）
+    auth-client.ts          # Better Auth 浏览器 client（signIn.social）
     schema.ts               # 自有表插件（link、setting）
     validation.ts           # 通用输入规则
     server-call.ts          # 写入类服务端函数的统一调用
     motion.tsx              # 动效 token、variants 与通用动效
-    utils.ts                # shadcn 官方原版
   server/
     auth.ts                 # getAuth / getPlatform：懒加载 auth 实例与平台
     config.ts               # setting 读写、统计凭据加解密、c_site 同步
@@ -309,8 +312,8 @@ src/
     analytics/              # teo.ts | cloudflare.ts | database.ts（三种统计来源，返回同一结构；database.ts 含计数写入）
     platform/
       types.ts              # Platform 接口
-      node.ts | cloudflare.ts | remote.ts（Vercel）| edgeone.ts（远程库 + EdgeOne IP 头 + KV 桥接）
-      remote-database.ts | libsql-dialect.ts   # 远程库（复用 suki-auth 实现）
+      node.ts | cloudflare.ts | vercel.ts| edgeone.ts（Makers + EdgeOne IP 头 + KV 桥接）
+      postgres.ts | http-driver.ts | makers-dialect.ts | libsql-dialect.ts
       upstash.ts            # Upstash KV（node 可选、vercel）
       edgeone-edge.ts       # EdgeOne 边缘源码：KV 桥接与 §4.3 选定的跳转入口（构建脚本打包）
   integrations/             # 官方 CLI add-on 生成的集成（tanstack-query）
@@ -320,8 +323,8 @@ src/
 public/favicon.svg          # 网站图标
 migrations/0001_initial.sql # SQLite 系列初始表结构
 migrations/postgres/0001_initial.sql # PostgreSQL 初始表结构
+migrations/edgeone/suki_query.sql # Makers 服务端 RPC
 scripts/
-  migrate.mjs               # 按 DATABASE_URL 或 DATABASE_PATH 初始化数据库（同 suki-auth）
   build-edgeone-edge.mjs    # 打包 edgeone-edge.ts 到 EdgeOne 要求的位置（P0 实测确定，生成物不入库）
 test/                       # Vitest
 .claude/skills/             # 第三方技能（来源见 SOURCES.md）
@@ -336,7 +339,7 @@ components.json | vitest.config.ts | vite.config.ts | tsr.config.json
 - 服务端函数文件（`*.functions.ts`）只放 `createServerFn`：它会被客户端代码导入，构建时只剥离处理函数体；在其中再定义引用服务端模块的普通函数会把 `server-only` 模块带进客户端包而构建失败，共用的服务端逻辑放 `src/server/`。
 - `src/server/` 与 `src/lib/auth.ts` 的文件以 `import '@tanstack/react-start/server-only'` 标记。例外是 `server/redirect.ts` 与 `server/platform/edgeone-edge.ts`：它们还要打包进 EdgeOne 边缘运行时，只能依赖 Web 标准 API 与彼此，不 import TanStack、Better Auth、Node 模块或其他 `server/` 文件。
 - 按功能域组织（`src/features/<domain>/`、`src/components/ui/`），不设 `admin` 命名空间目录；权限在服务端逐请求校验。
-- 表结构变更：用 Better Auth CLI 生成 SQL 并更新 `0001_initial.sql`，同步生成 PostgreSQL 迁移；SQLite 迁移必须能在 `node:sqlite`、D1、libSQL 上执行。
+- 表结构变更：用 Better Auth CLI 生成 SQL 并更新 `0001_initial.sql`，同步生成 PostgreSQL 迁移；SQLite 迁移必须能在 D1、Turso 上执行。
 
 ## 13. 常用命令
 
@@ -345,7 +348,7 @@ pnpm install
 pnpm dev                      # Node 目标开发（读取 .env.local）
 pnpm dev:cloudflare           # Cloudflare 目标开发（workerd + 本地 D1 / KV）
 pnpm dev:edgeone              # EdgeOne 本地开发（edgeone makers dev）
-pnpm db:migrate:node
+psql "$DATABASE_URL" -f migrations/postgres/0001_initial.sql
 pnpm db:migrate:cloudflare --local   # 或 --remote
 pnpm build:node | build:cloudflare | build:edgeone | build:vercel
 pnpm typecheck && pnpm test && pnpm lint && pnpm check
@@ -376,7 +379,7 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm check
 - 跳转路径在有 KV 的平台上查询数据库。
 - 引入 Cron / 定时任务、队列或后台写入；唯一例外是 Vercel / Node 的访问计数经 `platform.analytics.defer` 在响应后写入（§6.4）。
 - 擅自替换 §4.1 约定的平台构建集成。
-- 写只能在 `node:sqlite`、D1、libSQL 其中一方运行的 SQL；引入带原生模块的数据库驱动。
+- 在共享业务查询中依赖单一方言，或将某个平台的专用驱动打包到其他目标。
 - 为“方便”削弱 §7 的任一不变量；遇到这种情况必须停止并向用户说明风险。
 - 手写 OAuth / OIDC 客户端、JWT 签名或校验来替代 Better Auth。
 - 明文存储链接密码、TEO SecretKey 或 Cloudflare API Token；经 URL 参数传递跳转目标。

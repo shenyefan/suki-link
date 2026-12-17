@@ -1,5 +1,23 @@
 allowBuilds:
   esbuild: true
   lightningcss: true
+  workerd: true
+minimumReleaseAgeExclude:
+  - '@better-auth/core@1.7.26'
+  - '@better-auth/drizzle-adapter@1.7.26'
+  - '@better-auth/kysely-adapter@1.7.26'
+  - '@better-auth/memory-adapter@1.7.26'
+  - '@better-auth/mongo-adapter@1.7.26'
+  - '@better-auth/oauth-provider@1.7.26'
+  - '@better-auth/passkey@1.7.26'
+  - '@better-auth/prisma-adapter@1.7.26'
+  - '@better-auth/telemetry@1.7.26'
+  - better-auth@1.7.26
+  - better-call@1.4.6
+  - '@tanstack/query-core@5.108.2'
+  - '@tanstack/query-devtools@5.108.2'
+  - '@tanstack/react-query-devtools@5.108.2'
+  - '@tanstack/react-query@5.108.2'
+  - solid-js@1.9.20
 packages:
   - .

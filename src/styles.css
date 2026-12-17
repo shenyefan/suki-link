@@ -1,15 +1,42 @@
 @import 'tailwindcss';
-
-* {
-  box-sizing: border-box;
+@import '@heroui/styles';
+@source '../node_modules/@heroui/styles/dist';
+:root {
+  --background: #fafafa;
+  --foreground: #171717;
+  --accent: #171717;
+  --accent-foreground: #fff;
+  --focus: #0070f3;
 }
-
-html,
-body,
-#app {
-  min-height: 100%;
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #000;
+    --surface: #0a0a0a;
+    --surface-foreground: #ededed;
+    --foreground: #ededed;
+    --accent: #ededed;
+    --accent-foreground: #0a0a0a;
+  }
 }
-
 body {
   margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+}
+main {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  gap: 24px;
+  padding: 24px;
+}
+h1 {
+  font-size: clamp(2rem, 8vw, 4rem);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+}
+.card {
+  padding: 24px;
+  min-width: min(320px, 85vw);
 }

@@ -1,7 +1,7 @@
 ---
 version: 1.0-draft
 name: SUKI Link — Geist
-description: Vercel-style subtraction for an edge short-link service. A near-white sheet carrying near-black ink, 1px hairlines for all structure, Geist Sans and Geist Mono as the only faces. Color exists in exactly one place — the mesh gradient on public hero surfaces. The dashboard is a sidebar console in Vercel's dashboard language: a collapsible left sidebar, a slim top bar with breadcrumb, hairline row lists, settings cards with a footer action strip.
+description: Vercel-style subtraction for an edge short-link service. A near-white sheet carrying near-black ink, 1px hairlines for all structure, Geist Sans and Geist Mono as the only faces. Color exists in exactly one place — the mesh gradient on public hero surfaces. The dashboard is a sidebar console in Vercel's dashboard language: a collapsible left sidebar, a slim top bar with breadcrumb, adaptive link cards, settings cards with a footer action strip.
 
 colors:
   light:
@@ -117,10 +117,10 @@ SUKI Link is an exercise in subtraction. The page is a near-white sheet (`{color
 
 The product has two surfaces, and the button shape tells you which one you are on:
 
-| Surface     | Routes                                                           | Character                                                                                 | Primary control                   |
-| ----------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------- |
-| **Public**  | `/`, `/login`, `/password`, `/confirm`, `/expired`, `/not-found` | Centered hero on the mesh gradient, large tightly-tracked Geist headline                  | Black **pill** (`{rounded.pill}`) |
-| **Console** | `/dashboard/*`                                                   | Sidebar console: collapsible left sidebar, slim top bar, hairline lists and setting cards | Tight 6px square (`{rounded.sm}`) |
+| Surface     | Routes                                                           | Character                                                                                      | Primary control                   |
+| ----------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------- |
+| **Public**  | `/`, `/login`, `/password`, `/confirm`, `/expired`, `/not-found` | Centered hero on the mesh gradient, large tightly-tracked Geist headline                       | Black **pill** (`{rounded.pill}`) |
+| **Console** | `/dashboard/*`                                                   | Sidebar console: collapsible left sidebar, slim top bar, adaptive link cards and setting cards | Tight 6px square (`{rounded.sm}`) |
 
 The console reads like documentation that happens to manage links — engineered, exact, monospaced where the data is technical (slugs, URLs, counts), and confident enough to have no decoration at all.
 
@@ -226,7 +226,7 @@ Base unit 4px; tokens `{spacing.xxs}` 4 → `{spacing.section}` 128. Card interi
 
 **Public hero** (`/`, `/login`, visitor pages): full-viewport `{colors.canvas}` with the mesh gradient in the upper half; a single centered column — `{typography.mono-eyebrow}` (e.g. the slug or a status code), `{typography.display-xl}` headline, then at most one form and one pill CTA. A small footer row at the bottom with the wordmark and the theme switch.
 
-**Console shell** (`/dashboard/*`): a left sidebar plus a main area, built on shadcn `Sidebar` (`SidebarProvider`, `collapsible="icon"`).
+**Console shell** (`/dashboard/*`): a left sidebar plus a main area, built on HeroUI buttons, links, tooltips and a mobile Drawer.
 
 ```
 ┌────────────────┬─────────────────────────────────────────────────────┐
@@ -234,11 +234,10 @@ Base unit 4px; tokens `{spacing.xxs}` 4 → `{spacing.section}` 128. Card interi
 │ ┌────────────┐ ├─────────────────────────────────────────────────────┤  1px hairline
 │ │ 搜索    ⌘K │ │  LINKS                                              │  eyebrow
 │ └────────────┘ │  链接                              [搜索] [新建]    │  page header: heading-lg + actions
-│                │  ┌───────────────────────────────────────────────┐  │
-│ ▸ 链接         │  │ row                                           │  │  hairline list container
-│   统计         │  │ row                                           │  │
-│   设置         │  │ row                                           │  │
-│                │  └───────────────────────────────────────────────┘  │
+│                │  Search · Sort                                      │
+│ ▸ 链接         │  Adaptive link card grid                             │
+│   统计         │  Each card shows the short URL and destination       │
+│   设置         │  Load more on scroll                                 │
 │                │                                                     │
 │ ┌────────────┐ │                                                     │
 │ │ ◯ 名称     │ │                                                     │  user block → menu
@@ -252,7 +251,7 @@ Base unit 4px; tokens `{spacing.xxs}` 4 → `{spacing.section}` 128. Card interi
   - `command-trigger` as a full-width search field.
   - Nav: 链接 (`Link2`), 统计 (`ChartLine`), 设置 (`Settings`) — see Components → Sidebar nav.
   - Footer: `user-block` (avatar, name, email) opening a menu with the theme switch and 退出登录.
-- **Collapse**: the top-bar trigger and `⌘B` toggle between expanded and icon rail; the state persists in the shadcn sidebar cookie. In the rail only icons remain, each with a right-side tooltip; the brand row shows the logo mark only.
+- **Collapse**: the top-bar trigger and `⌘B` toggle between expanded and icon rail; the state persists in the sidebar preference cookie. In the rail only icons remain, each with a right-side tooltip; the brand row shows the logo mark only.
 - **Top bar** (56px, sticky, `{colors.canvas}`, bottom hairline): sidebar trigger `button-icon`, a vertical 1 × 16px hairline, then the breadcrumb (`{typography.body-md}`, current page `{colors.ink}`, ancestors `{colors.body}`, separators `/` in `{colors.hairline-strong}`). Gains `{shadow.whisper}` once the main area scrolls.
 - **Main area**: `{colors.canvas}`, content column max 1200px centered, padding-top `{spacing.xl}`. Each page starts with a page header: `{typography.mono-eyebrow}` + `{typography.heading-lg}` on the left, the page's actions on the right (one `button-primary` at most).
 - **Settings archetype**: inside the main area, a secondary section nav (200px, sticky, same item style as the sidebar nav) on the left and setting cards stacked with `{spacing.lg}` gaps on the right. Sections: 跳转、链接、统计、边缘数据 (the 统计 card shows only the current platform's credentials: TEO on EdgeOne, Zone ID + API Token on Cloudflare; hidden on Vercel / Node). ≤ 1023px the section nav becomes a horizontal `segmented` row above the cards.
@@ -260,12 +259,12 @@ Base unit 4px; tokens `{spacing.xxs}` 4 → `{spacing.section}` 128. Card interi
 
 ### Breakpoints
 
-| Name    | Width     | Changes                                                                                                                                                                                                                                                        |
-| ------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mobile  | ≤ 767px   | Sidebar becomes an off-canvas sheet from the left (shadcn mobile sidebar), opened from the top-bar trigger; top bar shows trigger + logo mark + breadcrumb current page; single column; list rows stack; pill CTAs go full width; dialogs become bottom sheets |
-| Tablet  | 768–1023  | Sidebar defaults to the icon rail; 2-up grids; list rows hide the created-time column                                                                                                                                                                          |
-| Laptop  | 1024–1279 | Sidebar expanded; 4-up stat grid                                                                                                                                                                                                                               |
-| Desktop | ≥ 1280    | Main content centered at 1200px                                                                                                                                                                                                                                |
+| Name    | Width     | Changes                                                                                                                                                                                                                |
+| ------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mobile  | ≤ 767px   | Sidebar becomes an off-canvas sheet from the left (HeroUI Drawer), opened from the top-bar trigger; top bar shows trigger + logo mark + breadcrumb current page; pill CTAs go full width; dialogs become bottom sheets |
+| Tablet  | 768–1023  | Sidebar defaults to the icon rail; analytics uses two columns                                                                                                                                                          |
+| Laptop  | 1024–1279 | Sidebar expanded; 4-up stat grid                                                                                                                                                                                       |
+| Desktop | ≥ 1280    | Main content centered at 1200px                                                                                                                                                                                        |
 
 Acceptance widths: 390 / 820 / 1280 / 1600px × light / dark, with no horizontal overflow.
 
@@ -313,11 +312,11 @@ Lucide only, 16px in the console (stroke 1.5), 20px on public pages. Icons are `
 
 ## Components
 
-shadcn components (style `radix-luma`) restyled in place to these specs.
+Use HeroUI v3 components and style their slots to these specs.
 
 ### Sidebar
 
-**`sidebar`** — shadcn `Sidebar` restyled: `{colors.canvas}`, right hairline, padding `{spacing.sm}`, structure and collapse behavior described in Layout.
+**`sidebar`** — HeroUI navigation composition: `{colors.canvas}`, right hairline, padding `{spacing.sm}`, structure and collapse behavior described in Layout.
 
 **`sidebar-nav-item`** — height 32px, `{rounded.sm}`, padding `0 {spacing.xs}`, 16px Lucide icon + `{typography.body-md}` label with 8px gap. Default `{colors.body}`; hover background `{colors.hairline-soft}`; active background `{colors.hairline-soft}`, text and icon `{colors.ink}`, weight 500 (`aria-current="page"`). Collapsed: 32 × 32px icon button centered in the rail, tooltip on the right.
 
@@ -365,19 +364,22 @@ Small console size: 32px height, `0 10px`. Hover darkens fills (primary → `{co
 
 **`setting-card`** — the Vercel settings pattern: body (`{spacing.lg}`) with `{typography.heading-md}` title, fields below; a footer strip (`{colors.hairline-soft}`, top hairline, padding `{spacing.sm} {spacing.lg}`) holding status text on the left (`{typography.body-sm}`) and the card's single save button on the right. Destructive cards (rebuild edge data) use an `{colors.error}` border and an `button-error` in the footer.
 
-**`list`** — one card containing rows separated by hairlines, no gaps between rows. A `list-toolbar` above it: search input (flex 1), sort `segmented`, filter dropdown.
+**`link-grid`** — Search and sort above independent HeroUI Cards. Preserve the information and actions from `origin/old:src/app/dashboard/links/page.tsx`. Let available inline space determine the column count. Device breakpoints below or above this section apply to the shell and analytics only.
 
-**`link-row`** (the links list item), 64px:
+```css
+.link-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 12px;
+}
+.link-grid > * {
+  min-width: 0;
+}
+```
 
-| Column     | Content                                                                                                                                |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Primary    | `/slug` in `{typography.code}` `{colors.ink}`; below it the target URL in `{typography.body-sm}` `{colors.body}`, single-line ellipsis |
-| Attributes | Lucide attribute icons (Iconography) in `{colors.mute}`, each with a tooltip                                                           |
-| Status     | `status-dot` + label: 有效 (`{colors.link}`), 已过期 (`{colors.warning}`)                                                              |
-| Time       | relative created time in `{colors.mute}`, absolute time in tooltip                                                                     |
-| Actions    | copy short link `button-icon`, `…` menu (编辑、二维码、复制、删除)                                                                     |
+**`link-card`** — Use the existing card surface, hairline, 12px radius and 24px padding. Lead with the short URL in mono, attribute icons and expiry status. Show the optional comment and destination below. Truncate long URLs with an accessible full value. Allow actions to wrap. Skeletons and paginated results share the grid.
 
-Hover: row background `{colors.hairline-soft}`; the whole row opens the edit dialog. Mobile: Primary on top, Status + Time + Actions on a second line; Attributes hide.
+Use a stretched, keyboard-focusable link to open analytics filtered by slug. Keep copy, open destination, QR and the edit/delete menu as sibling controls above that hit area. Confirm deletion in a Modal. Check focus return, sidebar toggles, zoom and split views without horizontal overflow.
 
 **`stat-tile`** — `card` with a `{typography.mono-eyebrow}` label, a `{typography.metric}` value, and a `{typography.body-sm}` delta vs the previous period (`{colors.link}` up / `{colors.error}` down, with arrow icon).
 
@@ -393,7 +395,7 @@ Hover: row background `{colors.hairline-soft}`; the whole row opens the edit dia
 
 ### Dialogs & menus
 
-**`dialog`** — `{colors.canvas-elevated}`, `{rounded.md}`, `{shadow.modal}`, width 540px (link editor 640px), max height 80vh with internal scroll. Header: `{typography.heading-md}` title, padding `{spacing.lg}`. Footer: same strip as `setting-card` (cancel `button-secondary` left of the primary). Mobile becomes a bottom sheet. Destructive confirmations use `AlertDialog` with `button-error`.
+**`dialog`** — `{colors.canvas-elevated}`, `{rounded.md}`, `{shadow.modal}`, width 540px (link editor 640px), max height 80vh with internal scroll. Header: `{typography.heading-md}` title, padding `{spacing.lg}`. Footer: same strip as `setting-card` (cancel `button-secondary` left of the primary). Mobile becomes a bottom sheet. Destructive confirmations use HeroUI Modal with alert dialog semantics with `button-error`.
 
 **`dropdown-menu`** — Level 2, `{rounded.md}`, padding 4px, items 36px `{rounded.sm}` `{typography.body-md}`, hover `{colors.hairline-soft}`; destructive items `{colors.error}`.
 
@@ -444,35 +446,26 @@ Hover: row background `{colors.hairline-soft}`; the whole row opens the edit dia
 - Hit targets ≥ 32px in the console, ≥ 44px on public pages and mobile.
 - Icon-only buttons have `aria-label`; attribute icons have tooltips and visually hidden text.
 - The sidebar is a `<nav aria-label>` landmark; its toggle exposes `aria-expanded`; `⌘B` and `⌘K` shortcuts are listed in the command menu.
-- Menus, dialogs, sheets and the command menu use the Radix primitives' keyboard behavior unchanged.
+- Menus, dialogs, sheets and the command menu use the HeroUI components' keyboard behavior unchanged.
 - Status is never conveyed by color alone (dot + label, icon + text).
 - `prefers-reduced-motion` handled once at the root (`<MotionConfig reducedMotion="user">`).
 
 ## Implementation mapping
 
-`styles.css` defines DESIGN tokens as CSS variables under `:root` and `[data-theme='dark']`, then maps shadcn semantic variables:
+Import `tailwindcss` then `@heroui/styles` before project overrides. Use HeroUI v3 directly across public pages, sign-in, visitor states and the console. Compose navigation and command search from HeroUI controls. Keep the DESIGN palette unchanged in both themes, including portaled overlays.
 
-| shadcn variable                                 | DESIGN token                                  |
-| ----------------------------------------------- | --------------------------------------------- |
-| `--background`                                  | `canvas`                                      |
-| `--foreground`                                  | `ink`                                         |
-| `--card`, `--popover`                           | `canvas-elevated`                             |
-| `--card-foreground`                             | `ink`                                         |
-| `--primary`                                     | `primary`                                     |
-| `--primary-foreground`                          | `on-primary`                                  |
-| `--secondary`, `--accent`, `--muted`            | `hairline-soft`                               |
-| `--secondary-foreground`, `--accent-foreground` | `ink`                                         |
-| `--muted-foreground`                            | `body` (`mute` only via explicit `text-mute`) |
-| `--border`, `--input`                           | `hairline`                                    |
-| `--ring`                                        | `link`                                        |
-| `--destructive`                                 | `error`                                       |
-| `--radius`                                      | `rounded.sm` (6px)                            |
-| `--sidebar`                                     | `canvas`                                      |
-| `--sidebar-foreground`                          | `body`                                        |
-| `--sidebar-accent`                              | `hairline-soft`                               |
-| `--sidebar-accent-foreground`                   | `ink`                                         |
-| `--sidebar-border`                              | `hairline`                                    |
-| `--sidebar-ring`                                | `link`                                        |
+| HeroUI variables                                                     | DESIGN tokens in matching order |
+| -------------------------------------------------------------------- | ------------------------------- |
+| `--background`, `--foreground`                                       | canvas, ink                     |
+| `--surface`, `--overlay`, `--field-background`                       | canvas-elevated                 |
+| `--surface-foreground`, `--overlay-foreground`, `--field-foreground` | ink                             |
+| `--accent`, `--accent-foreground`                                    | primary, on-primary             |
+| `--default`, `--default-foreground`                                  | hairline-soft, ink              |
+| `--border`, `--separator`, `--field-border`                          | hairline                        |
+| `--muted`, `--field-placeholder`                                     | body, mute                      |
+| `--focus`, `--success`, `--danger`                                   | link, link, error               |
+
+Define the remaining surface levels, hover, pressed, disabled, selection, warning, focus, field, radius and shadow values from the same theme tokens under :root, [data-theme="light"] and [data-theme="dark"].
 
 - Type tokens are `@utility type-*` classes (`type-display-xl`, `type-heading-lg`, `type-metric`, `type-eyebrow`, `type-body-md`, `type-code`, …); do not override Tailwind `--text-*` keys.
 - Extra color utilities: `text-mute`, `text-faint`, `bg-hairline-soft`, `border-hairline-strong`, `text-link`.

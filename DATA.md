@@ -6,6 +6,17 @@
 
 表由 Better Auth 管理：核心表（`user`、`session`、`account`、`verification`、`rateLimit`）与自有表（经 schema 插件声明，写法同 suki-auth `src/lib/schema.ts`）。迁移由 Better Auth CLI 生成，SQLite 系列与 PostgreSQL 各一份：`migrations/0001_initial.sql`、`migrations/postgres/0001_initial.sql`。
 
+部署目标决定驱动与迁移，业务表和 KV 的序列化格式保持一致。
+
+| 目标       | 服务端驱动                  | 初始化                                                | 跳转投影                           |
+| ---------- | --------------------------- | ----------------------------------------------------- | ---------------------------------- |
+| Node       | `pg`                        | PostgreSQL                                            | 可选 Upstash，未配置时从数据库映射 |
+| Cloudflare | D1 绑定 `DB`                | SQLite                                                | Workers KV `LINKS`                 |
+| EdgeOne    | `@edgeone/makers-pg`        | PostgreSQL 后执行 `migrations/edgeone/suki_query.sql` | EdgeOne KV `links_kv`              |
+| Vercel     | `@tursodatabase/serverless` | SQLite                                                | Marketplace Upstash Redis          |
+
+EdgeOne 沿用 suki-auth 的 `suki_query` RPC，供云函数执行服务端构造的参数化查询。仅授予 `service_role` 执行权限，浏览器和 KV 桥接接口均不得接收 SQL 或数据库密钥。分别验证两套迁移下的唯一约束、日期与布尔值往返、游标排序及计数累加。
+
 ### 1.1 `link`
 
 | 列             | 类型    | 约束             | 说明                                                                     |

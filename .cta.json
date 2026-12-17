@@ -13,6 +13,7 @@
   "install": true,
   "intent": true,
   "version": 1,
+  "addOns": true,
   "framework": "react",
-  "chosenAddOns": ["eslint", "nitro"]
+  "chosenAddOns": ["eslint", "nitro", "better-auth", "tanstack-query"]
 }
