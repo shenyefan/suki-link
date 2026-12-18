@@ -1,4 +1,4 @@
-import { restoreKey, rollback, userWrite } from './write'
+import { restoreKey, rollback } from './write'
 import '@tanstack/react-start/server-only'
 import { symmetricEncrypt, symmetricDecrypt } from 'better-auth/crypto'
 import type { z } from 'zod'
@@ -30,7 +30,12 @@ export function settings(adapter: Adapter, platform: Platform) {
     if (key === 'database') return null
     const row = await load(key)
     const encrypted = key === 'teo' ? row.secretKey : row.apiToken
-    if (typeof encrypted !== 'string') return null
+    if (
+      !encrypted ||
+      typeof encrypted !== 'string' ||
+      !(key === 'teo' ? row.secretId : row.zoneId)
+    )
+      return null
     try {
       const token = await symmetricDecrypt({
         key: platform.secret,
@@ -39,9 +44,14 @@ export function settings(adapter: Adapter, platform: Platform) {
       return {
         token,
         zoneId: String(row.zoneId ?? ''),
-        secretId: String(row.secretId ?? ''),
+        secretId:
+          typeof row.secretId === 'string' && row.secretId.startsWith('enc:')
+            ? await symmetricDecrypt({
+                key: platform.secret,
+                data: row.secretId.slice(4),
+              })
+            : String(row.secretId ?? ''),
         region: String(row.region ?? ''),
-        functionName: String(row.functionName ?? ''),
       }
     } catch {
       return null
@@ -68,39 +78,58 @@ export function settings(adapter: Adapter, platform: Platform) {
       return { provider, readable, checkedAt: Date.now() }
     },
     async read() {
-      const keys = await credentials()
+      const kind = platform.analytics.kind
+      const row: Record<string, unknown> =
+        kind === 'database' ? {} : await load(kind)
       return {
         link: linkOptions.parse(await load('link')),
         redirect: redirectOptions.parse(await load('redirect')),
         kv: !!platform.kv,
         analytics: platform.analytics.kind,
-        configured: !!keys,
-        zoneId: keys?.zoneId,
-        secretId: keys?.secretId,
-        region: keys?.region,
-        functionName: keys?.functionName,
+        configured:
+          kind === 'teo'
+            ? !!(row.secretId && row.secretKey)
+            : !!(row.zoneId && row.apiToken),
+        zoneId: String(row.zoneId ?? ''),
+        region: String(row.region ?? ''),
+        secretId: row.secretId ? '***' : '',
+        secretKey: row.secretKey ? '***' : '',
+        apiToken: row.apiToken ? '***' : '',
       }
     },
     save(input: Settings) {
-      return userWrite(async () => {
+      return saveAll([input])
+    },
+    saveAll,
+  }
+  async function saveAll(inputs: Settings[]) {
+    if (
+      inputs.some(
+        ({ key }) =>
+          key !== 'link' &&
+          key !== 'redirect' &&
+          key !== platform.analytics.kind,
+      )
+    )
+      return { error: 'wrong_platform' } as const
+    const actions: Array<() => Promise<void>> = []
+    async function undo() {
+      let failed = false
+      for (const action of actions.reverse())
+        try {
+          await action()
+        } catch {
+          failed = true
+        }
+      if (failed) throw new Error('rollback')
+    }
+    try {
+      // KV 同步放在最后，失败时按相反顺序撤销所有写入。
+      for (const input of [...inputs].sort(
+        (a, b) => Number(a.key === 'redirect') - Number(b.key === 'redirect'),
+      )) {
         const { key } = input
         const value: Record<string, unknown> = { ...input.value }
-        if (key === 'teo' || key === 'cloudflare') {
-          if (platform.analytics.kind !== key)
-            return { error: 'wrong_platform' }
-          const field = key === 'teo' ? 'secretKey' : 'apiToken'
-          const token = value[field]
-          if (typeof token === 'string' && token)
-            value[field] = await symmetricEncrypt({
-              key: platform.secret,
-              data: token,
-            })
-          else {
-            const original = await load(key)
-            if (!original[field]) return { error: 'missing_credentials' }
-            value[field] = original[field]
-          }
-        }
         const where = [{ field: 'key', value: key }]
         type Setting = {
           id: string
@@ -109,6 +138,23 @@ export function settings(adapter: Adapter, platform: Platform) {
           key: string
         }
         const old = await adapter.findOne<Setting>({ model: 'setting', where })
+        const original: Record<string, unknown> = old
+          ? JSON.parse(old.value)
+          : {}
+        if (key === 'teo' || key === 'cloudflare') {
+          for (const field of key === 'teo'
+            ? ['secretKey', 'secretId']
+            : ['apiToken']) {
+            const token = value[field]
+            if (token === '***') value[field] = original[field] ?? null
+            else if (typeof token === 'string' && token)
+              value[field] =
+                (field === 'secretId' ? 'enc:' : '') +
+                (await symmetricEncrypt({ key: platform.secret, data: token }))
+            else value[field] = null
+          }
+        }
+        if (old?.value === JSON.stringify(value)) continue
         const data = {
           value: JSON.stringify(value),
           updatedAt: new Date(
@@ -129,28 +175,32 @@ export function settings(adapter: Adapter, platform: Platform) {
               model: 'setting',
               data: { key, ...data },
             })
-        if (!row) return { error: 'conflict' }
-        const kv = platform.kv
-        if (key === 'redirect' && kv) {
+        if (!row) return rollback('conflict', undo)
+
+        const kv = key === 'redirect' ? platform.kv : null
+        actions.push(async () => {
+          const guard = version(row)
+          const n = old
+            ? await adapter.updateMany({
+                model: 'setting',
+                where: guard,
+                update: { value: old.value, updatedAt: old.updatedAt },
+              })
+            : await adapter.deleteMany({ model: 'setting', where: guard })
+          if (n !== 1) throw new Error('conflict')
+
+          if (kv) await restoreKey(kv, 'c_site', old ? await site() : null)
+        })
+        if (kv)
           try {
             await kv.put('c_site', await site())
           } catch {
-            return rollback('kv_sync_failed', async () => {
-              const guard = version(row)
-              const n = old
-                ? await adapter.updateMany({
-                    model: 'setting',
-                    where: guard,
-                    update: { value: old.value, updatedAt: old.updatedAt },
-                  })
-                : await adapter.deleteMany({ model: 'setting', where: guard })
-              if (n !== 1) throw new Error('conflict')
-              await restoreKey(kv, 'c_site', old ? await site() : null)
-            })
+            return rollback('kv_sync_failed', undo)
           }
-        }
-        return { ok: true }
-      })
-    },
+      }
+      return { ok: true } as const
+    } catch {
+      return rollback('database_failed', undo)
+    }
   }
 }

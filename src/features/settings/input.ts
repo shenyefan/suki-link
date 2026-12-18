@@ -23,21 +23,26 @@ export const settingsInput = z.discriminatedUnion('key', [
   z.object({
     key: z.literal('teo'),
     value: z.object({
-      secretId: z.string().min(1),
+      secretId: z.string(),
       secretKey: z.string(),
       region: z
         .string()
         .regex(/^[a-z0-9-]+$/)
         .default('ap-guangzhou'),
       zoneId: z.string().nullable(),
-      functionName: z.string().nullable(),
     }),
   }),
   z.object({
     key: z.literal('cloudflare'),
     value: z.object({
-      zoneId: z.string().regex(/^[a-z0-9]+$/i),
+      zoneId: z.string().regex(/^[a-z0-9]*$/i),
       apiToken: z.string(),
     }),
   }),
 ])
+
+export const settingsBatch = settingsInput
+  .array()
+  .min(1)
+  .max(3)
+  .refine((rows) => new Set(rows.map((r) => r.key)).size === rows.length)

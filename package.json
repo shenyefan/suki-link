@@ -45,6 +45,8 @@
     "@vercel/functions": "^4.0.1",
     "better-auth": "1.7.26",
     "bowser": "^2.15.1",
+    "entities": "^9.0.0",
+    "ipaddr.js": "^2.5.0",
     "kysely": "^0.29.9",
     "lucide-react": "^1.93.0",
     "motion": "14.14.0",
@@ -54,7 +56,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "tailwindcss": "^4.1.18",
-    "tencentcloud-sdk-nodejs-teo": "^4.1.365",
+    "tencentcloud-sdk-nodejs-teo": "4.1.367",
     "zod": "^4.6.7"
   },
   "devDependencies": {

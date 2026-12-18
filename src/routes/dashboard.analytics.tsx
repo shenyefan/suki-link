@@ -48,20 +48,7 @@ function Analytics() {
       <div className="page-title analytics-title">
         <div>
           <small>ANALYTICS</small>
-          <div className="actions">
-            <h1>访问统计</h1>
-            {ok && (
-              <Chip size="sm" variant="soft">
-                {
-                  {
-                    teo: 'EdgeOne',
-                    database: '数据库',
-                    cloudflare: 'Cloudflare',
-                  }[ok.source]
-                }
-              </Chip>
-            )}
-          </div>
+          <h1>访问统计</h1>
         </div>
         <Tabs
           selectedKey={range}
@@ -249,72 +236,77 @@ function Analytics() {
 const panels: Record<string, string> = {
   traffic: '流量与带宽',
   security: '安全拦截',
-  functions: '云函数',
-  builds: 'Pages 构建',
-  monthly: '云函数月度统计',
+  functions: '边缘函数（当前域名）',
+  cloud: 'Pages 云函数（站点）',
+  builds: 'Pages 构建（站点）',
+  monthly: 'Pages 月度调用（站点）',
 }
 function EdgeMetrics({ metrics }: { metrics: Record<string, string> }) {
   return (
     <Card>
       <Card.Title>EdgeOne 平台指标</Card.Title>
-      {Object.entries(metrics).map(([key, value]) => {
-        const rows = new Map<string, number>()
-        function visit(node: unknown, path: string) {
-          if (Array.isArray(node)) {
-            node.forEach((v) => visit(v, path))
-            return
+      {Object.keys(panels)
+        .filter((key) => key in metrics)
+        .map((key) => {
+          const value = metrics[key] ?? 'null'
+          const rows = new Map<string, number>()
+          function visit(node: unknown, path: string) {
+            if (Array.isArray(node)) {
+              node.forEach((v) => visit(v, path))
+              return
+            }
+            if (!node || typeof node !== 'object') return
+            const record = node as Record<string, unknown>
+            const label =
+              typeof record.MetricName === 'string' ? record.MetricName : path
+            for (const [field, v] of Object.entries(record)) {
+              if (['Timestamp', 'StartTime', 'EndTime'].includes(field))
+                continue
+              if (typeof v === 'number') {
+                const title = field === 'Value' ? label : field
+                rows.set(
+                  title,
+                  title.includes('Bandwidth')
+                    ? Math.max(rows.get(title) ?? 0, v)
+                    : (rows.get(title) ?? 0) + v,
+                )
+              } else if (typeof v === 'object') visit(v, label)
+            }
           }
-          if (!node || typeof node !== 'object') return
-          const record = node as Record<string, unknown>
-          const label =
-            typeof record.MetricName === 'string' ? record.MetricName : path
-          for (const [field, v] of Object.entries(record)) {
-            if (['Timestamp', 'StartTime', 'EndTime'].includes(field)) continue
-            if (typeof v === 'number') {
-              const title = field === 'Value' ? label : field
-              rows.set(
-                title,
-                title.includes('Bandwidth')
-                  ? Math.max(rows.get(title) ?? 0, v)
-                  : (rows.get(title) ?? 0) + v,
-              )
-            } else if (typeof v === 'object') visit(v, label)
+          try {
+            const parsed: unknown = JSON.parse(value)
+            visit(
+              typeof parsed === 'string' ? JSON.parse(parsed) : parsed,
+              panels[key] ?? key,
+            )
+          } catch {
+            rows.clear()
           }
-        }
-        try {
-          const parsed: unknown = JSON.parse(value)
-          visit(
-            typeof parsed === 'string' ? JSON.parse(parsed) : parsed,
-            panels[key] ?? key,
+          return (
+            <Disclosure key={key}>
+              <Disclosure.Heading>
+                <Disclosure.Trigger>
+                  {panels[key] ?? key}
+                  <Disclosure.Indicator />
+                </Disclosure.Trigger>
+              </Disclosure.Heading>
+              <Disclosure.Content>
+                <Disclosure.Body>
+                  {rows.size
+                    ? [...rows].map(([name, num]) => (
+                        <div className="flex justify-between gap-3" key={name}>
+                          <span className="break-all">
+                            {name.includes('Bandwidth') ? '峰值带宽' : name}
+                          </span>
+                          <strong>{num.toLocaleString()}</strong>
+                        </div>
+                      ))
+                    : '暂无可用数据'}
+                </Disclosure.Body>
+              </Disclosure.Content>
+            </Disclosure>
           )
-        } catch {
-          rows.clear()
-        }
-        return (
-          <Disclosure key={key}>
-            <Disclosure.Heading>
-              <Disclosure.Trigger>
-                {panels[key] ?? key}
-                <Disclosure.Indicator />
-              </Disclosure.Trigger>
-            </Disclosure.Heading>
-            <Disclosure.Content>
-              <Disclosure.Body>
-                {rows.size
-                  ? [...rows].map(([name, num]) => (
-                      <div className="flex justify-between gap-3" key={name}>
-                        <span className="break-all">
-                          {name.includes('Bandwidth') ? '峰值带宽' : name}
-                        </span>
-                        <strong>{num.toLocaleString()}</strong>
-                      </div>
-                    ))
-                  : '暂无可用数据'}
-              </Disclosure.Body>
-            </Disclosure.Content>
-          </Disclosure>
-        )
-      })}
+        })}
     </Card>
   )
 }

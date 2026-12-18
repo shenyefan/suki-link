@@ -30,7 +30,7 @@ import {
   checkEdge,
   saveSettings,
 } from '#/features/settings/settings.functions'
-import { settingsInput } from '#/features/settings/input'
+import { settingsBatch } from '#/features/settings/input'
 import { rebuildKV } from '#/features/links/backup.functions'
 
 export const Route = createFileRoute('/dashboard/settings')({
@@ -42,6 +42,7 @@ function Settings() {
     queryFn: () => readSettings(),
   })
   const [busy, setBusy] = useState('')
+  const [revision, setRevision] = useState(0)
   const data = query.data
   const client = useQueryClient()
   const probe = useQuery({
@@ -118,62 +119,9 @@ function Settings() {
             ? '主页地址留空时展示默认首页。'
             : key === 'link'
               ? '保留词会阻止创建同名短链。'
-              : '统计凭据加密存储，留空可保留原密钥。'}
+              : '密码框中的星号表示已保存。删除内容并保存即可清除。'}
         </Description>
-        <Form
-          className="grid gap-4"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            const form = new FormData(e.currentTarget)
-            const value = (name: string) => String(form.get(name) ?? '').trim()
-            const input = settingsInput.safeParse({
-              key,
-              value:
-                key === 'redirect'
-                  ? {
-                      status: Number(value('status')),
-                      homeUrl: value('homeUrl') || null,
-                    }
-                  : key === 'link'
-                    ? {
-                        slugLength: Number(value('slugLength')),
-                        passwordTtl: Number(value('passwordTtl')),
-                        reservedSlugs: value('reservedSlugs')
-                          .split(/[，,\s]+/)
-                          .filter(Boolean),
-                      }
-                    : {
-                        ...Object.fromEntries(form),
-                        zoneId: value('zoneId') || null,
-                        functionName: value('functionName') || null,
-                      },
-            })
-            if (!input.success) {
-              toast.danger('请检查输入格式和范围')
-              return
-            }
-            setBusy(key)
-            try {
-              const result = await saveSettings({ data: input.data })
-              if (result.error) toast.danger(writeError(result.error))
-              else toast.success('已保存')
-              if (!result.error) {
-                await query.refetch()
-              }
-            } catch {
-              toast.danger('保存失败')
-            } finally {
-              setBusy('')
-            }
-          }}
-        >
-          {fields}
-          <Card.Footer className="justify-end">
-            <Button type="submit" isDisabled={!!busy} isPending={busy === key}>
-              保存
-            </Button>
-          </Card.Footer>
-        </Form>
+        <div className="grid gap-4">{fields}</div>
       </Card>
     )
   }
@@ -207,9 +155,11 @@ function Settings() {
       <TextField name={name} defaultValue={String(value ?? '')}>
         <Label>{label}</Label>
         <Input
-          autoComplete="off"
+          autoComplete={secret ? 'new-password' : 'off'}
           type={secret ? 'password' : 'text'}
-          placeholder={secret && data?.configured ? '已设置，留空保留' : ''}
+          onFocus={(e) => {
+            if (secret && e.target.value === '***') e.target.select()
+          }}
         />
       </TextField>
     )
@@ -221,6 +171,14 @@ function Settings() {
           <small>SETTINGS</small>
           <h1>设置</h1>
         </div>
+        <Button
+          type="submit"
+          form="settings-form"
+          isDisabled={!!busy}
+          isPending={busy === 'save'}
+        >
+          保存
+        </Button>
       </div>
       <div className="settings-layout">
         <nav aria-label="设置分区">
@@ -233,77 +191,150 @@ function Settings() {
           <Link href="#backup">导入导出</Link>
         </nav>
         <div className="settings">
-          {group(
-            'redirect',
-            '跳转',
-            <>
-              <Select
-                name="status"
-                defaultValue={String(data.redirect.status)}
-                isRequired
-              >
-                <Label>跳转状态码</Label>
-                <Select.Trigger>
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {[
-                      '301 永久跳转',
-                      '302 临时跳转',
-                      '307 临时跳转，保留请求方法',
-                      '308 永久跳转，保留请求方法',
-                    ].map((label) => (
-                      <ListBox.Item
-                        key={label}
-                        id={label.slice(0, 3)}
-                        textValue={label}
-                      >
-                        {label}
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-              {field('homeUrl', '主页地址', data.redirect.homeUrl ?? '')}
-            </>,
-          )}
-          {group(
-            'link',
-            '链接',
-            <>
-              {field('slugLength', '随机长度（4–32）', data.link.slugLength)}
-              {field(
-                'reservedSlugs',
-                '保留词（逗号分隔）',
-                data.link.reservedSlugs.join(', '),
+          <Form
+            className="settings"
+            id="settings-form"
+            key={revision}
+            onSubmit={async (e) => {
+              e.preventDefault()
+              const form = new FormData(e.currentTarget)
+              const value = (name: string) =>
+                String(form.get(name) ?? '').trim()
+              const input = settingsBatch.safeParse([
+                {
+                  key: 'redirect',
+                  value: {
+                    status: Number(value('status')),
+                    homeUrl: value('homeUrl') || null,
+                  },
+                },
+                {
+                  key: 'link',
+                  value: {
+                    slugLength: Number(value('slugLength')),
+                    passwordTtl: Number(value('passwordTtl')),
+                    reservedSlugs: value('reservedSlugs')
+                      .split(/[，,\s]+/)
+                      .filter(Boolean),
+                  },
+                },
+                ...(data.analytics === 'database'
+                  ? []
+                  : [
+                      {
+                        key: data.analytics,
+                        value: {
+                          secretId: value('secretId'),
+                          secretKey: value('secretKey'),
+                          apiToken: value('apiToken'),
+                          region: value('region') || 'ap-guangzhou',
+                          zoneId:
+                            value('zoneId') ||
+                            (data.analytics === 'teo' ? null : ''),
+                        },
+                      },
+                    ]),
+              ])
+              if (!input.success) {
+                toast.danger('请检查输入格式和范围')
+                return
+              }
+              setBusy('save')
+              try {
+                const result = await saveSettings({ data: input.data })
+                if (result.error) toast.danger(writeError(result.error))
+                else toast.success('已保存')
+                if (!result.error) {
+                  await query.refetch()
+                  setRevision((n) => n + 1)
+                  void client.invalidateQueries({ queryKey: ['analytics'] })
+                }
+              } catch {
+                toast.danger('保存失败')
+              } finally {
+                setBusy('')
+              }
+            }}
+          >
+            {group(
+              'redirect',
+              '跳转',
+              <>
+                <Select
+                  name="status"
+                  defaultValue={String(data.redirect.status)}
+                  isRequired
+                >
+                  <Label>跳转状态码</Label>
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {[
+                        '301 永久跳转',
+                        '302 临时跳转',
+                        '307 临时跳转，保留请求方法',
+                        '308 永久跳转，保留请求方法',
+                      ].map((label) => (
+                        <ListBox.Item
+                          key={label}
+                          id={label.slice(0, 3)}
+                          textValue={label}
+                        >
+                          {label}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+                {field('homeUrl', '主页地址', data.redirect.homeUrl ?? '')}
+              </>,
+            )}
+            {group(
+              'link',
+              '链接',
+              <>
+                {field('slugLength', '随机长度（4–32）', data.link.slugLength)}
+                {field(
+                  'reservedSlugs',
+                  '保留词（逗号分隔）',
+                  data.link.reservedSlugs.join(', '),
+                )}
+                {field(
+                  'passwordTtl',
+                  '密码有效期（秒）',
+                  data.link.passwordTtl,
+                )}
+              </>,
+            )}
+            {data.analytics === 'cloudflare' &&
+              group(
+                'cloudflare',
+                'Cloudflare 统计',
+                <>
+                  {field('zoneId', 'Zone ID', data.zoneId)}
+                  {field('apiToken', 'API Token', data.apiToken, true)}
+                </>,
               )}
-              {field('passwordTtl', '密码有效期（秒）', data.link.passwordTtl)}
-            </>,
-          )}
-          {data.analytics === 'cloudflare' &&
-            group(
-              'cloudflare',
-              'Cloudflare 统计',
-              <>
-                {field('zoneId', 'Zone ID', data.zoneId)}
-                {field('apiToken', 'API Token', '', true)}
-              </>,
-            )}
-          {data.analytics === 'teo' &&
-            group(
-              'teo',
-              'EdgeOne 统计',
-              <>
-                {field('secretId', 'Secret ID', data.secretId)}
-                {field('secretKey', 'Secret Key', '', true)}
-                {field('region', '地域', data.region || 'ap-guangzhou')}
-                {field('zoneId', 'Zone ID', data.zoneId)}
-                {field('functionName', '云函数名称', data.functionName)}
-              </>,
-            )}
+            {data.analytics === 'teo' &&
+              group(
+                'teo',
+                'EdgeOne 统计',
+                <>
+                  {field('secretId', 'Secret ID', data.secretId, true)}
+                  {field('secretKey', 'Secret Key', data.secretKey, true)}
+                  {field('region', '地域', data.region || 'ap-guangzhou')}
+                  {field(
+                    'zoneId',
+                    'Pages Zone ID（默认自动查找 default-pages-zone）',
+                    data.zoneId,
+                  )}
+                </>,
+              )}
+          </Form>{' '}
           {data.kv && (
             <Card id="edge-data">
               <div className="section-title">

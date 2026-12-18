@@ -1,3 +1,4 @@
+import { pageTitle } from '#/server/page-title'
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { adminMiddleware } from '#/lib/session'
@@ -13,7 +14,12 @@ export const readLink = createServerFn({ method: 'GET' })
 export const createLink = createServerFn({ method: 'POST' })
   .middleware([adminMiddleware])
   .validator(linkInput)
-  .handler(async ({ data }) => (await getLinks()).save(data))
+  .handler(async ({ data }) =>
+    (await getLinks()).save({
+      ...data,
+      comment: data.comment?.trim() || (await pageTitle(data.url)),
+    }),
+  )
 export const editLink = createServerFn({ method: 'POST' })
   .middleware([adminMiddleware])
   .validator(z.object({ id: z.string().min(1), link: linkInput }))

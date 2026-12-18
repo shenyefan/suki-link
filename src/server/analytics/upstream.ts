@@ -10,7 +10,6 @@ type Credentials = {
   secretId: string
   zoneId: string
   region: string
-  functionName: string
 }
 function linkKey(key: string) {
   return (
@@ -149,12 +148,12 @@ export async function edgeReport(
 ) {
   const client = source.client(c.secretId, c.token, c.region)
   let zone = c.zoneId
-  if (!zone) {
+  if (!zone || zone === 'default-pages-zone') {
     const zones = z
       .object({
         Zones: z.array(z.object({ ZoneId: z.string(), ZoneName: z.string() })),
       })
-      .parse(await client.request('DescribeZones', {}))
+      .parse(await client.request('DescribeZones', { Limit: 100 }))
     zone =
       zones.Zones.find((v) => v.ZoneName === 'default-pages-zone')?.ZoneId ?? ''
     if (!zone) throw new Error('Missing Pages zone')
@@ -191,7 +190,7 @@ export async function edgeReport(
             count: p.Value,
           })
   const top: Tops = {}
-  const fields = {
+  const dimensions = {
     country: 'country',
     referrer: 'referers',
     device: 'ua_device',
@@ -199,70 +198,149 @@ export async function edgeReport(
     os: 'ua_os',
     ...(!slug ? { links: 'url' } : {}),
   }
-  for (const [key, field] of Object.entries(fields)) {
-    const rows = rankings.parse(
-      await client.request('DescribeTopL7AnalysisData', {
-        ...params,
-        MetricName: 'l7Flow_request_' + field,
-      }),
-    )
-    top[key] = (rows.Data ?? [])
-      .flatMap((row) =>
-        row.DetailData.map((p) => ({
-          key: key === 'links' ? linkKey(p.Key) : p.Key,
-          count: p.Value,
-        })),
+  const rankingsTask = Promise.allSettled(
+    Object.entries(dimensions).map(async ([key, field]) => {
+      const rows = rankings.parse(
+        await client.request('DescribeTopL7AnalysisData', {
+          ...params,
+          MetricName: 'l7Flow_request_' + field,
+        }),
       )
-      .sort((a, b) => b.count - a.count)
-      .slice(0, key === 'links' ? undefined : 10)
-  }
-  rankLinks(top)
+      top[key] = (rows.Data ?? [])
+        .flatMap((row) =>
+          row.DetailData.map((p) => ({
+            key: key === 'links' ? linkKey(p.Key) : p.Key,
+            count: p.Value,
+          })),
+        )
+        .sort((a, b) => b.count - a.count)
+        .slice(0, key === 'links' ? undefined : 10)
+    }),
+  )
   const extra: Record<string, string> = {}
   const optional = async (
     key: string,
     action: string,
     input: Record<string, unknown>,
+    fields?: Record<string, string>,
   ) => {
     try {
-      const value = z
+      const response = z
         .object({
           Data: z.unknown().optional(),
           Result: z.unknown().optional(),
         })
         .parse(await client.request(action, input))
-      extra[key] = JSON.stringify(value.Data ?? value.Result ?? null)
+      const raw = response.Result ?? response.Data
+      if (!fields) {
+        extra[key] = JSON.stringify(raw ?? null)
+        return
+      }
+      const obj = z
+        .record(z.string(), z.unknown())
+        .parse(typeof raw === 'string' ? JSON.parse(raw) : raw)
+      const metrics: Record<string, number> = {}
+      for (const [field, label] of Object.entries(fields)) {
+        const value = obj[field]
+        if (typeof value === 'number') metrics[label] = value
+      }
+      extra[key] = JSON.stringify(metrics)
     } catch {
       extra[key] = 'null'
     }
   }
   extra.traffic = JSON.stringify(series.Data ?? [])
-  await optional('security', 'DescribeWebProtectionData', {
-    ...params,
-    Interval,
-    MetricNames: [
-      'ccAcl_interceptNum',
-      'ccManage_interceptNum',
-      'ccRate_interceptNum',
-    ],
-  })
-  await optional('functions', 'DescribeTimingFunctionAnalysisData', {
-    ...params,
-    Interval,
-    MetricNames: ['function_requestCount', 'function_cpuCostTime'],
-    Filters: [
-      ...params.Filters,
-      ...(c.functionName ? [filter('functionName', c.functionName)] : []),
-    ],
-  })
-  await optional('builds', 'DescribePagesResources', {
-    ZoneId: zone,
-    Interface: 'pages:DescribePagesDeploymentUsage',
-    Payload: '{}',
-  })
-  await optional('monthly', 'DescribePagesResources', {
-    ZoneId: zone,
-    Interface: 'pages:DescribeHistoryCloudFunctionStats',
-    Payload: JSON.stringify({ ZoneId: zone }),
-  })
+  const jobs: Promise<unknown>[] = [
+    rankingsTask,
+    optional('security', 'DescribeWebProtectionData', {
+      ...params,
+      Interval,
+      MetricNames: [
+        'ccAcl_interceptNum',
+        'ccManage_interceptNum',
+        'ccRate_interceptNum',
+      ],
+    }),
+  ]
+  // 边缘函数只能按域名过滤，Pages 云函数和构建数据则是整个站点的汇总。
+  if (!slug) {
+    // 单次最多 7 天，分段取数后按时间戳去除边界重复点。
+    const edgeFunctions = async () => {
+      const requests = new Map<number, number>()
+      const week = 7 * 86400000
+      for (
+        let start = time.start.getTime();
+        start < time.end.getTime();
+        start += week
+      ) {
+        const end = Math.min(start + week, time.end.getTime())
+        const rows = timing.parse(
+          await client.request('DescribeTimingFunctionAnalysisData', {
+            ...params,
+            Interval,
+            MetricNames: ['function_requestCount'],
+            StartTime: new Date(start).toISOString().slice(0, 19) + 'Z',
+            EndTime: new Date(end).toISOString().slice(0, 19) + 'Z',
+          }),
+        )
+        for (const row of rows.Data ?? [])
+          for (const metric of row.TypeValue ?? [])
+            for (const p of metric.Detail) requests.set(p.Timestamp, p.Value)
+      }
+      extra.functions = JSON.stringify(
+        requests.size
+          ? { 请求数: [...requests.values()].reduce((n, v) => n + v, 0) }
+          : null,
+      )
+    }
+    jobs.push(
+      edgeFunctions().catch(() => {
+        extra.functions = 'null'
+      }),
+    )
+    const pages = (
+      key: string,
+      name: string,
+      payload: Record<string, string>,
+      fields: Record<string, string>,
+    ) =>
+      optional(
+        key,
+        'DescribePagesResources',
+        {
+          ZoneId: zone,
+          Interface: 'pages:' + name,
+          Payload: JSON.stringify(payload),
+        },
+        fields,
+      )
+    jobs.push(
+      pages(
+        'cloud',
+        'DescribePagesFunctionsRequestDataByZone',
+        {
+          ZoneId: zone,
+          StartTime: params.StartTime,
+          EndTime: params.EndTime,
+          Interval,
+        },
+        { CloudFunctions: '云函数请求数' },
+      ),
+      pages(
+        'builds',
+        'DescribePagesDeploymentUsage',
+        {},
+        { dplDailyCount: '今日构建', dplMonthCount: '本月构建' },
+      ),
+      pages(
+        'monthly',
+        'DescribeHistoryCloudFunctionStats',
+        { ZoneId: zone },
+        { TotalInvocation: '本月总调用次数' },
+      ),
+    )
+  }
+  await Promise.all(jobs)
+  rankLinks(top)
   return { ...report(time, points, top), extra }
 }

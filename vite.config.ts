@@ -39,6 +39,11 @@ export default defineConfig(({ mode }) => {
     resolve: {
       tsconfigPaths: true,
       alias: {
+        '#title-fetch': path.resolve(
+          target.platform === 'cloudflare'
+            ? 'src/server/title-worker.ts'
+            : 'src/server/title-node.ts',
+        ),
         '#platform': path.resolve(`src/server/platform/${target.platform}.ts`),
       },
     },

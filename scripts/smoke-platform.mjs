@@ -45,6 +45,17 @@ Object.assign(process.env, {
 const originalFetch = globalThis.fetch
 globalThis.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input)
+  // 本地 SSR 不会挂载 Makers 边缘函数，模拟独立 KV 桥的首页读取。
+  if (
+    target === 'edgeone' &&
+    url.origin === base &&
+    url.pathname === '/api/edge-kv'
+  ) {
+    assert.equal(init.method, 'POST')
+    assert.match(init.headers.Authorization, /^Bearer .+/)
+    assert.deepEqual(JSON.parse(init.body), [{ op: 'get', key: 'c_site' }])
+    return Response.json([null])
+  }
   if (url.hostname === 'example.invalid') {
     const commands = JSON.parse(init?.body ?? '[]')
     const execute = (cmd) => ({

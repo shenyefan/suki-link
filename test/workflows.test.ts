@@ -49,6 +49,36 @@ it('queries tied timestamps, round-trips settings and backup, rebuilds KV and ag
     const adapter = await getAdapter({ database, plugins: [schemaPlugin()] })
     const store = linkStore(adapter, kv)
     const options = settings(adapter, platform)
+    const eo = settings(adapter, {
+      ...platform,
+      analytics: { kind: 'teo', client: () => ({ request: async () => ({}) }) },
+    })
+    const creds = {
+      secretId: 'private-id',
+      secretKey: 'private-key',
+      zoneId: null,
+      region: 'ap-guangzhou',
+    }
+    await eo.save({ key: 'teo', value: creds })
+    expect(await eo.read()).toMatchObject({ secretId: '***', secretKey: '***' })
+    await eo.save({
+      key: 'teo',
+      value: { ...creds, secretId: '***', secretKey: '***' },
+    })
+    expect(await eo.credentials()).toMatchObject({
+      secretId: 'private-id',
+      token: 'private-key',
+    })
+    await eo.save({
+      key: 'teo',
+      value: { ...creds, secretId: '***', secretKey: '' },
+    })
+    expect(await eo.credentials()).toBeNull()
+    expect(await eo.read()).toMatchObject({ secretId: '***', secretKey: '' })
+    expect(
+      JSON.stringify(database.prepare('select * from setting').all()),
+    ).not.toContain('private-')
+
     expect(await options.edgeStatus()).toMatchObject({
       provider: 'Cloudflare KV',
       readable: true,
@@ -86,10 +116,16 @@ it('queries tied timestamps, round-trips settings and backup, rebuilds KV and ag
     })
     await options.save({
       key: 'cloudflare',
-      value: { zoneId: 'test2', apiToken: '' },
+      value: { zoneId: 'test2', apiToken: '***' },
     })
     expect((await options.credentials())?.token).toBe('hidden-value')
+    expect((await options.read()).apiToken).toBe('***')
     expect(JSON.stringify(await options.read())).not.toContain('hidden-value')
+    await options.save({
+      key: 'cloudflare',
+      value: { zoneId: 'test2', apiToken: '' },
+    })
+    expect(await options.credentials()).toBeNull()
     expect(
       JSON.stringify(database.prepare('select * from setting').all()),
     ).not.toContain('hidden-value')
@@ -211,7 +247,6 @@ it('normalizes Cloudflare and TEO series without leaking tokens', async () => {
     zoneId: 'zone',
     secretId: 'id',
     token: 'hidden',
-    functionName: '',
   }
   const date = time.start.toISOString()
   const groups = Object.fromEntries(
@@ -323,7 +358,12 @@ it('restores settings, links and partially written import chunks on storage erro
       value: { status: 307, homeUrl: target },
     } as const
     fail = 'c_site'
-    expect(await options.save(redirect)).toEqual({ error: 'kv_sync_failed' })
+    expect(
+      await options.saveAll([
+        redirect,
+        { key: 'cloudflare', value: { zoneId: 'test', apiToken: 'secret' } },
+      ]),
+    ).toEqual({ error: 'kv_sync_failed' })
     expect(map.has('c_site')).toBe(false)
     expect(database.prepare('select * from setting').all()).toHaveLength(0)
     expect(await options.save(redirect)).toEqual({ ok: true })
@@ -397,4 +437,73 @@ it('restores settings, links and partially written import chunks on storage erro
   } finally {
     database.close()
   }
+})
+
+it('resolves Pages by name, splits edge function requests and isolates optional failures', async () => {
+  const calls: Record<string, unknown>[] = []
+  const request = async (action: string, input: Record<string, unknown>) => {
+    if (action === 'DescribeZones')
+      return { Zones: [{ ZoneName: 'default-pages-zone', ZoneId: 'zone-a' }] }
+    if (action === 'DescribeTimingL7AnalysisData')
+      return {
+        Data: [
+          {
+            TypeValue: [
+              {
+                MetricName: 'l7Flow_request',
+                Detail: [{ Timestamp: time.start.getTime() / 1000, Value: 7 }],
+              },
+            ],
+          },
+        ],
+      }
+    if (action === 'DescribeTimingFunctionAnalysisData') {
+      calls.push(input)
+      return {
+        Data: [
+          {
+            TypeValue: [
+              {
+                MetricName: 'function_requestCount',
+                Detail: [
+                  {
+                    Timestamp: Date.parse(String(input.StartTime)) / 1000,
+                    Value: 1,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }
+    }
+    if (input.Interface === 'pages:DescribePagesFunctionsRequestDataByZone')
+      return { Result: JSON.stringify({ CloudFunctions: 12, Agent: 3 }) }
+    throw new Error('unavailable')
+  }
+  const time = windowFor('30d')
+  const source = { kind: 'teo', client: () => ({ request }) } as const
+  const creds = {
+    secretId: 'id',
+    token: 'key',
+    region: 'ap-guangzhou',
+    zoneId: 'default-pages-zone',
+  }
+  const report = await edgeReport(source, time, 'example.org', creds)
+  expect(report.total).toBe(7)
+  expect(calls).toHaveLength(5)
+  for (const call of calls) {
+    expect(call.ZoneIds).toEqual(['zone-a'])
+    expect(call.Filters).toEqual([
+      { Key: 'domain', Value: ['example.org'], Operator: 'equals' },
+    ])
+    expect(
+      Date.parse(String(call.EndTime)) - Date.parse(String(call.StartTime)),
+    ).toBeLessThanOrEqual(7 * 86400000)
+  }
+  expect(report.extra.functions).toBe('{"请求数":5}')
+  expect(report.extra.cloud).toBe('{"云函数请求数":12}')
+  const single = await edgeReport(source, time, 'example.org', creds, 'abc')
+  expect(single.extra.cloud).toBeUndefined()
+  expect(single.extra.functions).toBeUndefined()
 })

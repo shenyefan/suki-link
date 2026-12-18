@@ -17,7 +17,11 @@ export type LinkRow = Omit<Input, 'password'> & {
   updatedAt: Date
 }
 export function publicLink({ passwordHash, ...row }: LinkRow) {
-  return { ...row, hasPassword: !!passwordHash }
+  return {
+    ...row,
+    hasPassword: !!passwordHash,
+    password: passwordHash ? '***' : '',
+  }
 }
 function where(field: string, value: string) {
   return [{ field, value }]
@@ -77,7 +81,8 @@ export function linkStore(adapter: Adapter, kv: KV | null) {
         if (previous?.slug !== slug && (await find('slug', slug)))
           return { error: 'slug_taken' } as const
         const passwordHash =
-          password === undefined
+          password === undefined ||
+          (previous?.passwordHash && password === '***')
             ? (previous?.passwordHash ?? null)
             : password === null
               ? null

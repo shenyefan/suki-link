@@ -4,7 +4,10 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   resolve: {
     tsconfigPaths: true,
-    alias: { '#platform': path.resolve('src/server/platform/node.ts') },
+    alias: {
+      '#title-fetch': path.resolve('src/server/title-node.ts'),
+      '#platform': path.resolve('src/server/platform/node.ts'),
+    },
   },
   test: {
     include: ['test/**/*.test.ts'],

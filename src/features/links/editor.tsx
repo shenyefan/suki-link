@@ -69,7 +69,7 @@ export function Editor({
   const [expiry, setExpiry] = useState<DateValue | null>(() =>
     item?.expiresAt ? toCalendarDateTime(fromDate(item.expiresAt, zone)) : null,
   )
-  const [remove, setRemove] = useState(false)
+
   return (
     <Form
       className="editor"
@@ -81,7 +81,10 @@ export function Editor({
           slug,
           url: value('url').trim(),
           comment: value('comment').trim() || null,
-          password: data.has('remove') ? null : value('password') || undefined,
+          password:
+            item?.hasPassword && value('password') === '***'
+              ? undefined
+              : value('password') || null,
           expiresAt: expiry?.toDate(zone) ?? null,
           confirm: data.has('confirm'),
           cloaking: data.has('cloaking'),
@@ -148,7 +151,10 @@ export function Editor({
         </TextField>
         <TextField name="comment" defaultValue={item?.comment ?? ''}>
           <Label>备注</Label>
-          <TextArea rows={2} placeholder="可选，方便以后查找" />
+          <TextArea
+            rows={2}
+            placeholder={item ? '可选，方便以后查找' : '留空时自动获取网页标题'}
+          />
         </TextField>
 
         <DatePicker
@@ -265,24 +271,19 @@ export function Editor({
             </>
           )}
         </DatePicker>
-        <TextField name="password" isDisabled={remove}>
+        <TextField name="password" defaultValue={item?.password ?? ''}>
           <Label>访问密码</Label>
           <Input
             type="password"
             autoComplete="new-password"
-            placeholder={item?.hasPassword ? '留空保留现有密码' : '不设置密码'}
+            onFocus={(e) => {
+              if (item?.hasPassword && e.target.value === '***')
+                e.target.select()
+            }}
+            placeholder="不设置密码"
           />
         </TextField>
-        {item?.hasPassword && (
-          <Switch name="remove" isSelected={remove} onChange={setRemove}>
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
-            <Switch.Content>
-              <Label>移除现有密码</Label>
-            </Switch.Content>
-          </Switch>
-        )}
+
         <div className="options">
           <Toggle name="confirm" label="跳转前确认" on={!!item?.confirm} />
           <Toggle name="cloaking" label="遮蔽跳转" on={!!item?.cloaking} />

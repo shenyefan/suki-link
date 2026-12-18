@@ -19,5 +19,6 @@ minimumReleaseAgeExclude:
   - '@tanstack/react-query-devtools@5.108.2'
   - '@tanstack/react-query@5.108.2'
   - solid-js@1.9.20
+  - tencentcloud-sdk-nodejs-teo@4.1.367
 packages:
   - .

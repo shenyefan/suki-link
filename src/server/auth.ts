@@ -17,5 +17,16 @@ export async function currentAdmin(headers: Headers) {
     !platform.adminEmails.has(session.user.email.trim().toLowerCase())
   )
     return null
-  return { email: session.user.email, name: session.user.name }
+  const { email, name, image } = session.user
+  const avatar = image?.trim()
+    ? URL.parse(image.trim(), platform.sukiId.url)
+    : null
+  return {
+    email,
+    name: name.trim(),
+    image:
+      avatar && ['https:', 'http:'].includes(avatar.protocol)
+        ? avatar.href
+        : null,
+  }
 }

@@ -177,6 +177,11 @@ function Dashboard() {
           <Dropdown>
             <Button className="profile" variant="ghost" aria-label="账户菜单">
               <Avatar size="sm">
+                <Avatar.Image
+                  src={admin.image ?? undefined}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                />
                 <Avatar.Fallback>
                   {(admin.name || admin.email)[0]?.toUpperCase()}
                 </Avatar.Fallback>

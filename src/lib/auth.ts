@@ -37,6 +37,7 @@ export function createAuth(platform: Platform) {
             tokenEndpointAuth: { method: 'client_secret_basic' },
             discoveryUrl:
               sukiId.url + '/api/auth/.well-known/openid-configuration',
+            overrideUserInfo: true,
             scopes: ['openid', 'profile', 'email'],
             pkce: true,
             requireIdTokenVerification: true,
