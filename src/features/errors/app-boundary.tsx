@@ -1,7 +1,6 @@
 import { CatchBoundary, useRouter } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { Link } from '@heroui/react'
-import { errorReason } from './reason'
+import { StatusPage } from '../visitor/stage'
 import { ErrorDocument } from './error-document'
 
 export function RouteError({ error }: { error: unknown }) {
@@ -28,15 +27,4 @@ function FatalError() {
 
 export function NotFound() {
   return <StatusPage status={404} />
-}
-function StatusPage({ status }: { status: number }) {
-  return (
-    <main className="text-center">
-      <strong className="text-8xl font-light tracking-tight">{status}</strong>
-      <h1>{errorReason(status)}</h1>
-      <Link href="/" className="justify-self-center">
-        返回首页
-      </Link>
-    </main>
-  )
 }

@@ -1,4 +1,4 @@
-import { I18nProvider, Toast } from '@heroui/react'
+import { I18nProvider, Toast, toast } from '@heroui/react'
 import { MotionConfig } from 'motion/react'
 import type { QueryClient } from '@tanstack/react-query'
 import {
@@ -45,11 +45,25 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         />
         <HeadContent />
       </head>
-      <body>
+      <body
+        onInvalidCapture={(event) => {
+          const field = event.target
+          if (!(
+            field instanceof HTMLInputElement ||
+            field instanceof HTMLTextAreaElement
+          ))
+            return
+          event.preventDefault()
+          if (field.form?.querySelector(':invalid') === field) {
+            field.focus()
+            toast.danger(field.validationMessage || '请检查输入内容')
+          }
+        }}
+      >
         <I18nProvider locale="zh-CN">
           <MotionConfig reducedMotion="user">
             {children}
-            <Toast.Provider />
+            <Toast.Provider placement="top" width={360} />
           </MotionConfig>
         </I18nProvider>
         <Scripts />

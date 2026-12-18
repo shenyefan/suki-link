@@ -8,9 +8,9 @@ import { backupChunk } from './backup-input'
 
 export function Backup({ refresh }: { refresh: (message: string) => void }) {
   const input = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'import' | 'export' | null>(null)
   async function download() {
-    setBusy(true)
+    setBusy('export')
     try {
       const backup = await downloadBackup()
       const url = URL.createObjectURL(
@@ -26,7 +26,7 @@ export function Backup({ refresh }: { refresh: (message: string) => void }) {
     } catch {
       refresh('导出失败。')
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
   return (
@@ -41,7 +41,7 @@ export function Backup({ refresh }: { refresh: (message: string) => void }) {
           const file = e.target.files?.[0]
           e.target.value = ''
           if (!file) return
-          setBusy(true)
+          setBusy('import')
           let ok = 0,
             fail = 0,
             skip = 0,
@@ -85,13 +85,14 @@ export function Backup({ refresh }: { refresh: (message: string) => void }) {
           } catch {
             refresh('导入中断，已成功 ' + ok + ' 条。请检查备份和网络。')
           } finally {
-            setBusy(false)
+            setBusy(null)
           }
         }}
       />
       <div className="actions">
         <Button
-          isDisabled={busy}
+          isDisabled={!!busy}
+          isPending={busy === 'import'}
           variant="outline"
           onPress={() => input.current?.click()}
         >
@@ -99,14 +100,14 @@ export function Backup({ refresh }: { refresh: (message: string) => void }) {
           导入链接
         </Button>
         <Button
-          isDisabled={busy}
+          isDisabled={!!busy}
+          isPending={busy === 'export'}
           variant="outline"
           onPress={() => void download()}
         >
           <ArrowDownToLine />
           导出备份
         </Button>
-        {busy && <span role="status">处理中…</span>}
       </div>
     </>
   )

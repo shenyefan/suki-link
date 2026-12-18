@@ -64,3 +64,19 @@ test('EdgeOne 中间件和云端均无法访问 KV 时浏览器收到 503 页面
     else expect(await response.text()).toContain('服务暂时不可用')
   }
 })
+
+test.each([400, 401, 403, 404, 410, 429, 500, 502, 503])(
+  'status %i uses the public layout without exposing internals',
+  async (status) => {
+    const res = documentResponse(
+      new Request('https://example.org/', { headers: { accept: 'text/html' } }),
+      new Response('sensitive trace', { status }),
+    )
+    expect(res.status).toBe(status)
+    const body = await res.text()
+    expect(body).toContain('class="public-stage"')
+    expect(body).toContain('class="stage-action"')
+    expect(body).toContain('>' + status + '</span>')
+    expect(body).not.toContain('sensitive trace')
+  },
+)

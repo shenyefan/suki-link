@@ -48,6 +48,19 @@ export async function unlock(slug: string, password: string) {
     )
   }
 }
+// EO 可能将 HTTPS 请求转发至内部 HTTP 地址。校验公开源，不信任转发头。
+export async function validConfirmationOrigin(request: Request) {
+  const origin = request.headers.get('origin')
+  if (
+    !origin ||
+    origin === 'null' ||
+    request.headers.get('sec-fetch-site') === 'cross-site'
+  )
+    return false
+  const { platform } = await import('#platform')
+  return origin === platform.baseURL
+}
+
 export async function confirmation(
   request: Request,
   slug: string,

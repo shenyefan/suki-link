@@ -121,13 +121,32 @@ try {
   )
   assert.equal(adminPage.status, 200)
   assert.ok(adminHTML.includes('test@example.org'))
+  for (const origin of [
+    'https://example.org',
+    'null',
+    'http://localhost:3000.example.org',
+  ]) {
+    const denied = await fetch(
+      'http://127.0.0.1:' + worker.port + '/confirm?slug=check&q=',
+      {
+        method: 'POST',
+        redirect: 'manual',
+        headers: {
+          origin,
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        body: '',
+      },
+    )
+    assert.equal(denied.status, 403)
+  }
   const confirmed = await fetch(
     'http://127.0.0.1:' + worker.port + '/confirm?slug=check&q=',
     {
       method: 'POST',
       redirect: 'manual',
       headers: {
-        origin: 'http://127.0.0.1:' + worker.port,
+        origin: 'http://localhost:3000',
         'content-type': 'application/x-www-form-urlencoded',
       },
       body: '',

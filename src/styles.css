@@ -740,78 +740,33 @@
 }
 
 @layer components {
-  .public-stage {
-    min-height: 100dvh;
+  .stage-form {
     display: grid;
-    grid-template-rows: 1fr auto;
-    place-items: center;
-    padding: 24px;
-    background:
-      radial-gradient(ellipse 55% 50% at 20% -10%, #50e3c22e, transparent),
-      radial-gradient(ellipse 50% 50% at 62% -18%, #7928ca2b, transparent),
-      radial-gradient(ellipse 45% 45% at 94% -14%, #ff00801c, transparent);
-  }
-  .stage-inner {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 20px;
-    text-align: center;
-    width: min(100%, 430px);
-    min-width: 0;
-  }
-  .stage-inner h1,
-  .stage-inner .card__title {
-    font-size: clamp(32px, 6vw, 54px);
-    font-weight: 600;
-    letter-spacing: -0.055em;
-    line-height: 1.15;
-    overflow-wrap: anywhere;
-  }
-  .stage-inner .card {
-    width: 100%;
-    background: none;
-    box-shadow: none;
-    border: none;
-    gap: 22px;
-    padding: 0;
-  }
-  .stage-inner .card__header,
-  .stage-inner .card__footer {
-    align-items: center;
-    justify-content: center;
-  }
-  .stage-inner .card__content {
-    display: grid;
-    gap: 24px;
-  }
-  .stage-inner .card__content:empty {
-    display: none;
-  }
-  .stage-inner .textfield {
+    width: min(100%, 340px);
+    gap: 18px;
     text-align: left;
+    grid-template-columns: minmax(0, 1fr);
   }
-  .stage-inner .button {
-    border-radius: 999px;
+  .stage-form .button {
+    width: 100%;
+  }
+  .stage-target {
+    width: 100%;
+    min-width: 0;
+    max-height: 28dvh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 14px;
+    padding: 14px 18px;
+    font: 14px/1.65 var(--font-mono);
+    text-align: left;
+    unicode-bidi: isolate;
+  }
+  .stage-form .input {
     min-height: 46px;
-    padding-inline: 30px;
-  }
-  .stage-inner p {
-    font-size: 16px;
-    color: var(--body);
-  }
-  .public-stage footer {
-    width: min(1200px, 100%);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-top: 16px;
-  }
-  .public-stage footer .link {
-    color: var(--foreground);
-    font-size: 14px;
-    font-weight: 600;
-    text-decoration: none;
+    width: 100%;
   }
 }
 

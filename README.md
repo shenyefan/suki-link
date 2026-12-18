@@ -24,17 +24,17 @@
 
 ## 环境变量
 
-| 变量                                         | 说明                                                                                          |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `BETTER_AUTH_URL`                            | 对外访问的完整地址，如 `https://s.example.com`                                                |
-| `BETTER_AUTH_SECRET`                         | 至少 32 个字符，`openssl rand -base64 32` 生成                                                |
-| `DATABASE_URL`                               | Node 专用 PostgreSQL 连接串                                                                   |
-| `MY_PG_URL`、`MY_PG_SECRET_KEY`              | EdgeOne 绑定 Makers PostgreSQL，别名 `MY_PG`，仅云函数读取                                    |
-| `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN`     | Vercel Marketplace 连接 Turso 后注入，仅服务端读取                                            |
-| `KV_REST_API_URL`、`KV_REST_API_TOKEN`       | Upstash Redis（Vercel 必需，Node 可选）                                                       |
-| `SUKI_ID_URL`                                | SUKI ID 站点地址，如 `https://id.example.com`                                                 |
+| 变量                                         | 说明                                                                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `BETTER_AUTH_URL`                            | 对外访问的站点源，如 `https://s.example.com`，必须与浏览器提交跳转确认时的协议、域名和端口一致                           |
+| `BETTER_AUTH_SECRET`                         | 至少 32 个字符，`openssl rand -base64 32` 生成                                                                           |
+| `DATABASE_URL`                               | Node 专用 PostgreSQL 连接串                                                                                              |
+| `MY_PG_URL`、`MY_PG_SECRET_KEY`              | EdgeOne 绑定 Makers PostgreSQL，别名 `MY_PG`，仅云函数读取                                                               |
+| `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN`     | Vercel Marketplace 连接 Turso 后注入，仅服务端读取                                                                       |
+| `KV_REST_API_URL`、`KV_REST_API_TOKEN`       | Upstash Redis（Vercel 必需，Node 可选）                                                                                  |
+| `SUKI_ID_URL`                                | SUKI ID 站点地址，如 `https://id.example.com`                                                                            |
 | `SUKI_ID_CLIENT_ID`、`SUKI_ID_CLIENT_SECRET` | 在 SUKI ID 后台添加使用 client_secret_basic 的 OIDC 客户端取得；回调地址填 `<BETTER_AUTH_URL>/api/auth/callback/suki-id` |
-| `ADMIN_EMAILS`                               | 允许登录后台的 SUKI ID 邮箱，逗号分隔                                                         |
+| `ADMIN_EMAILS`                               | 允许登录后台的 SUKI ID 邮箱，逗号分隔                                                                                    |
 
 迁移与 EdgeOne RPC 见 [DATA.md](DATA.md)。Vercel 分别连接 Turso 和 Upstash。仅 Node 允许省略 KV，此时跳转查询 PostgreSQL。
 
@@ -44,7 +44,7 @@ P0 已接入平台层、SUKI ID 登录和后台守卫。公开跳转、密码与
 
 运行 `pnpm build:cloudflare` 后执行 `pnpm smoke:cloudflare`，可在隔离的本地 D1 和 KV 上验证跳转、后台守卫和测试管理员读取链接。Vercel 和 EdgeOne 构建后分别执行 `node scripts/smoke-platform.mjs vercel` 和 `node scripts/smoke-platform.mjs edgeone`。本地模拟不覆盖线上中间件优先级和真实凭据。
 
-使用 Node.js ≥ 24 和 pnpm。执行 `pnpm install` 后，将 `.dev.vars.example` 的变量填入本地 `.env.local`，另加 Node 专用 `DATABASE_URL`。本地站点使用 `http://localhost:3000`，SUKI ID 应使用独立端口或域名。在 SUKI ID 的 OIDC 客户端登记 `http://localhost:3000/api/auth/callback/suki-id`，线上按实际域名另行登记。两个 URL 环境变量均填写站点源，不带路径。
+使用 Node.js ≥ 24 和 pnpm。执行 `pnpm install` 后，将 `.dev.vars.example` 的变量填入本地 `.env.local`，另加 Node 专用 `DATABASE_URL`。本地站点使用 `http://localhost:3000`，SUKI ID 应使用独立端口或域名。若 SUKI ID 的 Web 客户端要求 HTTPS，请使用独立的 HTTPS 调试域名，并同步更新 `BETTER_AUTH_URL` 与已登记的回调地址。两个 URL 环境变量均填写站点源，不带路径。
 
 ```bash
 # 对空 PostgreSQL 库执行一次，连接串需已导入当前终端

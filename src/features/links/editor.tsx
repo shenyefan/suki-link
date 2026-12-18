@@ -16,9 +16,8 @@ import {
   TimeField,
   DatePicker,
   DateField,
-  FieldError,
+  toast,
   TextArea,
-  ErrorMessage,
   Label,
   Input,
   TextField,
@@ -62,7 +61,6 @@ export function Editor({
 }) {
   const [slug, setSlug] = useState(item?.slug ?? '')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
   const zone = getLocalTimeZone()
   const pendingDay = useRef<DateValue | null>(null)
   const dateGroup = useRef<HTMLDivElement>(null)
@@ -90,7 +88,7 @@ export function Editor({
           forwardQuery: data.has('forwardQuery'),
         })
         if (!input.success) {
-          setError(
+          toast.danger(
             input.error.issues[0]?.path[0] === 'slug'
               ? '短码只能使用字母和数字，且不能使用保留词。'
               : input.error.issues[0]?.path[0] === 'expiresAt'
@@ -105,9 +103,9 @@ export function Editor({
             ? await editLink({ data: { id: item.id, link: input.data } })
             : await createLink({ data: input.data })
           if (!('error' in result)) saved()
-          else setError(writeError(result.error))
+          else toast.danger(writeError(result.error))
         } catch {
-          setError('保存失败，请重试。')
+          toast.danger('保存失败，请重试。')
         } finally {
           setBusy(false)
         }
@@ -122,7 +120,6 @@ export function Editor({
         >
           <Label>目标地址</Label>
           <Input placeholder="https://example.com" maxLength={2048} />
-          <FieldError />
         </TextField>
         <TextField value={slug} onChange={setSlug}>
           <Label>短链名称</Label>
@@ -141,7 +138,7 @@ export function Editor({
                 try {
                   setSlug(randomSlug((await readSettings()).link.slugLength))
                 } catch {
-                  setError('读取设置失败')
+                  toast.danger('读取设置失败')
                 }
               }}
             >
@@ -265,7 +262,6 @@ export function Editor({
                   </TimeField>
                 </div>
               </DatePicker.Popover>
-              <FieldError />
             </>
           )}
         </DatePicker>
@@ -296,7 +292,6 @@ export function Editor({
             on={!!item?.forwardQuery}
           />
         </div>
-        {error && <ErrorMessage role="alert">{error}</ErrorMessage>}
       </Modal.Body>
       <Modal.Footer>
         <Button

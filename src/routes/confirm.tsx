@@ -1,8 +1,8 @@
-import { PublicStage } from '#/features/visitor/stage'
+import { PublicStage, StatusPage } from '#/features/visitor/stage'
 import { createFileRoute } from '@tanstack/react-router'
-import { Button, Card, Form } from '@heroui/react'
+import { Button, Form } from '@heroui/react'
 import { getTarget } from '#/features/visitor/visitor.functions'
-import { confirmation } from '#/server/visitor'
+import { confirmation, validConfirmationOrigin } from '#/server/visitor'
 import { slugInput } from '#/features/links/link-input'
 
 export const Route = createFileRoute('/confirm')({
@@ -21,7 +21,7 @@ export const Route = createFileRoute('/confirm')({
     handlers: {
       POST: async ({ request }) => {
         const url = new URL(request.url)
-        if (request.headers.get('origin') !== url.origin)
+        if (!(await validConfirmationOrigin(request)))
           return new Response(null, { status: 403 })
         const slug = slugInput.safeParse(url.searchParams.get('slug'))
         if (!slug.success) return new Response(null, { status: 400 })
@@ -44,21 +44,17 @@ export const Route = createFileRoute('/confirm')({
 })
 function Confirm() {
   const url = Route.useLoaderData()
+  if (!url) return <StatusPage status={404} title="链接不可用" />
   return (
     <PublicStage caption="REDIRECT">
-      <Card>
-        <Card.Header>
-          <Card.Title>{url ? '确认访问' : '链接不可用'}</Card.Title>
-        </Card.Header>
-        {url && (
-          <Card.Content>
-            <p className="max-w-md break-all">{url}</p>
-            <Form method="post">
-              <Button type="submit">继续访问</Button>
-            </Form>
-          </Card.Content>
-        )}
-      </Card>
+      <h1>确认访问</h1>
+      <p>即将前往外部网站，请核对目标地址。</p>
+      <div className="stage-target" dir="ltr">
+        {url}
+      </div>
+      <Form method="post" className="stage-form">
+        <Button type="submit">继续访问</Button>
+      </Form>
     </PublicStage>
   )
 }

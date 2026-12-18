@@ -41,7 +41,6 @@ function Settings() {
     queryKey: ['settings'],
     queryFn: () => readSettings(),
   })
-  const [feedback, setFeedback] = useState({ key: '', message: '' })
   const [busy, setBusy] = useState('')
   const data = query.data
   const client = useQueryClient()
@@ -87,7 +86,7 @@ function Settings() {
   async function rebuild() {
     setBusy('kv')
     let total = 0
-    setFeedback({ key: 'kv', message: '正在写入站点配置…' })
+    toast('正在同步边缘数据…')
     try {
       let stage: 'write' | 'clean' = 'write',
         cursor: string | undefined
@@ -97,24 +96,14 @@ function Settings() {
         })
         if (!result.stage) throw new Error()
         if (stage === 'write') total += result.processed
-        setFeedback({
-          key: 'kv',
-          message:
-            '已写入 ' +
-            total +
-            ' 条链接' +
-            (result.stage === 'clean' ? '，正在清理旧数据…' : ''),
-        })
+
         if (result.stage === 'done') break
         stage = result.stage === 'write' ? 'write' : 'clean'
         cursor = result.cursor
       }
-      setFeedback({
-        key: 'kv',
-        message: '重建完成，共写入 ' + total + ' 条链接',
-      })
+      toast.success('重建完成，共写入 ' + total + ' 条链接')
     } catch {
-      setFeedback({ key: 'kv', message: '同步失败，请重试' })
+      toast.danger('同步失败，请重试')
     } finally {
       setBusy('')
       void probe.refetch()
@@ -160,31 +149,26 @@ function Settings() {
                       },
             })
             if (!input.success) {
-              setFeedback({ key, message: '请检查输入格式和范围' })
+              toast.danger('请检查输入格式和范围')
               return
             }
             setBusy(key)
             try {
               const result = await saveSettings({ data: input.data })
-              setFeedback({
-                key,
-                message: result.error ? writeError(result.error) : '已保存',
-              })
+              if (result.error) toast.danger(writeError(result.error))
+              else toast.success('已保存')
               if (!result.error) {
                 await query.refetch()
               }
             } catch {
-              setFeedback({ key, message: '保存失败' })
+              toast.danger('保存失败')
             } finally {
               setBusy('')
             }
           }}
         >
           {fields}
-          <Card.Footer className="justify-between">
-            <span role="status">
-              {feedback.key === key ? feedback.message : ''}
-            </span>
+          <Card.Footer className="justify-end">
             <Button type="submit" isDisabled={!!busy} isPending={busy === key}>
               保存
             </Button>
@@ -366,10 +350,7 @@ function Settings() {
                 )}{' '}
               </div>
 
-              <Card.Footer className="justify-between">
-                <span role="status">
-                  {feedback.key === 'kv' ? feedback.message : ''}
-                </span>
+              <Card.Footer className="justify-end">
                 <div className="actions">
                   <Button
                     variant="ghost"

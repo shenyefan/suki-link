@@ -1,3 +1,5 @@
+import { stageStyle } from '../errors/fallback'
+import { errorReason, errorDetail } from '../errors/reason'
 import { Link } from '@heroui/react'
 import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
@@ -12,6 +14,7 @@ export function PublicStage({
 }) {
   return (
     <main className="public-stage">
+      <style>{stageStyle}</style>
       <motion.div
         className="stage-inner"
         initial={{ y: 9, opacity: 0.6 }}
@@ -27,5 +30,23 @@ export function PublicStage({
         <ThemeMenu />
       </footer>
     </main>
+  )
+}
+
+export function StatusPage({
+  status,
+  title,
+}: {
+  status: number
+  title?: string
+}) {
+  return (
+    <PublicStage caption={String(status)}>
+      <h1>{title ?? errorReason(status)}</h1>
+      <p>{errorDetail(status)}</p>
+      <Link className="stage-action" href="/">
+        返回首页
+      </Link>
+    </PublicStage>
   )
 }
