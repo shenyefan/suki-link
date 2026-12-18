@@ -34,6 +34,7 @@ export function createAuth(platform: Platform) {
             providerId: 'suki-id',
             clientId: sukiId.clientId,
             clientSecret: sukiId.clientSecret,
+            tokenEndpointAuth: { method: 'client_secret_basic' },
             discoveryUrl:
               sukiId.url + '/api/auth/.well-known/openid-configuration',
             scopes: ['openid', 'profile', 'email'],

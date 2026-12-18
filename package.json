@@ -8,11 +8,11 @@
   "scripts": {
     "dev": "vite dev --port 3000",
     "dev:cloudflare": "vite dev --mode cloudflare --port 3000",
-    "dev:edgeone": "node scripts/build-edgeone-edge.mjs && cross-env DEPLOY_TARGET=edgeone pnpm dlx edgeone@1.7.5 makers dev --skip-env-sync --skip-ai-gateway-sync",
+    "dev:edgeone": "cross-env DEPLOY_TARGET=edgeone pnpm dlx edgeone@1.7.5 makers dev --skip-env-sync --skip-ai-gateway-sync",
     "build": "vite build",
     "build:node": "vite build",
     "build:cloudflare": "vite build --mode cloudflare",
-    "build:edgeone": "vite build --mode edgeone && node scripts/build-edgeone-edge.mjs",
+    "build:edgeone": "vite build --mode edgeone",
     "build:vercel": "vite build --mode vercel",
     "start": "node .output/server/index.mjs",
     "db:migrate:cloudflare": "wrangler d1 migrations apply DB",

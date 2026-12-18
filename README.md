@@ -33,7 +33,7 @@
 | `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN`     | Vercel Marketplace 连接 Turso 后注入，仅服务端读取                                            |
 | `KV_REST_API_URL`、`KV_REST_API_TOKEN`       | Upstash Redis（Vercel 必需，Node 可选）                                                       |
 | `SUKI_ID_URL`                                | SUKI ID 站点地址，如 `https://id.example.com`                                                 |
-| `SUKI_ID_CLIENT_ID`、`SUKI_ID_CLIENT_SECRET` | 在 SUKI ID 后台添加 OIDC 客户端取得；回调地址填 `<BETTER_AUTH_URL>/api/auth/callback/suki-id` |
+| `SUKI_ID_CLIENT_ID`、`SUKI_ID_CLIENT_SECRET` | 在 SUKI ID 后台添加使用 client_secret_basic 的 OIDC 客户端取得；回调地址填 `<BETTER_AUTH_URL>/api/auth/callback/suki-id` |
 | `ADMIN_EMAILS`                               | 允许登录后台的 SUKI ID 邮箱，逗号分隔                                                         |
 
 迁移与 EdgeOne RPC 见 [DATA.md](DATA.md)。Vercel 分别连接 Turso 和 Upstash。仅 Node 允许省略 KV，此时跳转查询 PostgreSQL。
@@ -59,7 +59,7 @@ pnpm dev
 
 - Node 配置进程环境后执行 `pnpm build:node`、`pnpm start`。Upstash 两项变量一起提供或一起省略。
 - Cloudflare 将本地变量填入 `.dev.vars`，执行 `pnpm db:migrate:cloudflare --local` 和 `pnpm dev:cloudflare`。部署前给 wrangler.jsonc 中的 DB 和 LINKS 配置实际 database_id 和 id，设置远端变量与密钥，确认目标库后运行 `pnpm db:migrate:cloudflare --remote`、`pnpm build:cloudflare` 和 `pnpm exec wrangler deploy`。
-- EdgeOne 绑定 Makers PostgreSQL（MY_PG），在空库依次运行 `migrations/postgres/0001_initial.sql`、`migrations/postgres/0002_links.sql` 和 `migrations/edgeone/suki_query.sql`。确认 service_role 可访问业务表。绑定独立 KV 全局变量 links_kv。云函数和边缘函数使用相同的 BETTER_AUTH_SECRET，Makers 密钥只交给云函数。`pnpm build:edgeone` 生成 .edgeone 和 edge-functions/api/edge-kv.js。部署后先确认未授权 POST /api/edge-kv 返回 403，再验证云函数批量读写。
+- EdgeOne 绑定 Makers PostgreSQL（MY_PG），在空库依次运行 `migrations/postgres/0001_initial.sql`、`migrations/postgres/0002_links.sql` 和 `migrations/edgeone/suki_query.sql`。确认 service_role 可访问业务表。绑定独立 KV 全局变量 links_kv。云函数和边缘函数使用相同的 BETTER_AUTH_SECRET，Makers 密钥只交给云函数。`pnpm build:edgeone` 生成 .edgeone，仓库内的 edge-functions/api/edge-kv.js 与 middleware.js 由平台打包。部署后先确认未授权 POST /api/edge-kv 返回 403，再验证云函数批量读写。
 - Vercel 连接 Marketplace Turso 和 Upstash Redis，核对两组注入变量与上表一致。对空 Turso 库依次执行 `migrations/0001_initial.sql` 与 `migrations/0002_links.sql`，使用 `pnpm build:vercel`。每个环境使用独立的库与 KV。
 
 ## 本地检查

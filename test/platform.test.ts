@@ -79,32 +79,42 @@ describe('P0', () => {
       db.exec(readFileSync('migrations/0001_initial.sql', 'utf8'))
       db.exec(readFileSync('migrations/0002_links.sql', 'utf8'))
       const issuer = options.SUKI_ID_URL
-      vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
-        if (String(input) === issuer + '/token')
+      vi.stubGlobal(
+        'fetch',
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input) === issuer + '/token') {
+            expect(new Headers(init?.headers).get('authorization')).toBe(
+              'Basic ' + btoa('test:local'),
+            )
+            expect(
+              new URLSearchParams(String(init?.body)).has('client_secret'),
+            ).toBe(false)
+            return Response.json({
+              access_token: 'local-token',
+              token_type: 'Bearer',
+              expires_in: 3600,
+            })
+          }
+          if (String(input) === issuer + '/userinfo')
+            return Response.json({
+              sub: 'local-id',
+              name: 'Admin',
+              email: 'admin@example.org',
+              email_verified: true,
+            })
+          expect(String(input)).toBe(
+            issuer + '/api/auth/.well-known/openid-configuration',
+          )
           return Response.json({
-            access_token: 'local-token',
-            token_type: 'Bearer',
-            expires_in: 3600,
+            issuer,
+            id_token_signing_alg_values_supported: ['RS256'],
+            authorization_endpoint: issuer + '/authorize',
+            token_endpoint: issuer + '/token',
+            userinfo_endpoint: issuer + '/userinfo',
+            jwks_uri: issuer + '/jwks',
           })
-        if (String(input) === issuer + '/userinfo')
-          return Response.json({
-            sub: 'local-id',
-            name: 'Admin',
-            email: 'admin@example.org',
-            email_verified: true,
-          })
-        expect(String(input)).toBe(
-          issuer + '/api/auth/.well-known/openid-configuration',
-        )
-        return Response.json({
-          issuer,
-          id_token_signing_alg_values_supported: ['RS256'],
-          authorization_endpoint: issuer + '/authorize',
-          token_endpoint: issuer + '/token',
-          userinfo_endpoint: issuer + '/userinfo',
-          jwks_uri: issuer + '/jwks',
-        })
-      })
+        },
+      )
       const auth = createAuth({
         ...config(options),
         ipAddressHeaders: [],

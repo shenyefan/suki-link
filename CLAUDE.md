@@ -329,7 +329,7 @@ migrations/0001_initial.sql # SQLite 系列初始表结构
 migrations/postgres/0001_initial.sql # PostgreSQL 初始表结构
 migrations/edgeone/suki_query.sql # Makers 服务端 RPC
 scripts/
-  build-edgeone-edge.mjs    # 打包 edgeone-edge.ts 到 EdgeOne 要求的位置（P0 实测确定，生成物不入库）
+  # EdgeOne 在仓库根目录读取 middleware.js 和 edge-functions/api/edge-kv.js
 test/                       # Vitest
 .claude/skills/             # 第三方技能（来源见 SOURCES.md）
 wrangler.jsonc | worker-configuration.d.ts   # Cloudflare（D1 DB、KV LINKS）

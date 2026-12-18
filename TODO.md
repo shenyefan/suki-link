@@ -14,7 +14,7 @@
 - [x] 运行官方 CLI add-on：`better-auth`、`tanstack-query`；升级 Nitro、`@types/node` 与 suki-auth 对齐；补齐 `tsconfig` 严格选项与 `#platform` 别名
 - [x] `vite.config.ts` 的 `targets` 表与四个构建脚本（写法同 suki-auth）
 - [x] 平台层：`database`、`secret`、`ipAddressHeaders`、`kv`、`sukiId`、`adminEmails`；按 DATA.md §1 分平台接入驱动；Upstash 实现（`@upstash/redis`）；Cloudflare `wrangler.jsonc`（D1 `DB`、KV `LINKS`）
-- [x] EdgeOne 边缘源码 `src/server/platform/edgeone-edge.ts` 与打包脚本 `scripts/build-edgeone-edge.mjs`：KV 桥接（批量操作、派生令牌鉴权）
+- [x] EdgeOne 边缘源码 `src/server/platform/edgeone-edge.ts` 与平台入口 `edge-functions/api/edge-kv.js`：KV 桥接（批量操作、派生令牌鉴权）
 - [ ] **EdgeOne 跳转入口实测**（CLAUDE.md §4.3）：中间件内能否访问 KV 全局变量；`edge-functions/[slug].js` 是否截获云函数路由与静态资源；选定方案后写回 CLAUDE.md
 - [ ] **统计实测**：`tencentcloud-sdk-nodejs-teo` 在 EdgeOne 云函数中构建与调用；Vercel 上 `@vercel/functions` 的 `waitUntil` 在 TanStack Start 服务端路由中生效（响应先返回、写入随后完成）；结论写回 CLAUDE.md §6.4
 - [x] 平台层 `analytics` 成员（CLAUDE.md §4.2）

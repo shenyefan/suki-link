@@ -23,5 +23,3 @@ __unconfig*
 .claude/*
 !.claude/skills/
 todos.json
-/edge-functions/api/edge-kv.js
-/middleware.js
