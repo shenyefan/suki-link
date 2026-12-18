@@ -1,4 +1,5 @@
 import '@tanstack/react-start/server-only'
+import { schemaPlugin } from './schema'
 import { betterAuth } from 'better-auth'
 import { genericOAuth } from 'better-auth/plugins/generic-oauth'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
@@ -26,6 +27,7 @@ export function createAuth(platform: Platform) {
       },
     },
     plugins: [
+      schemaPlugin(),
       genericOAuth({
         config: [
           {

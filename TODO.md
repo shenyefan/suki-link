@@ -1,6 +1,6 @@
 # TODO
 
-## 当前阶段：P0 基础框架
+## 当前阶段：P2 前端开发与 P1 联调（P0 线上验收待完成）
 
 文档（CLAUDE.md、DATA.md、README.md）已建立，决策已由用户确认（2026-11-23）：只保留 SUKI ID 登录、访问统计按平台（EdgeOne 用 TEO、Cloudflare 用 GraphQL Analytics、Vercel / Node 用数据库计数）、不提供对外 REST API、slug 只含小写字母与数字、默认 302、不做 `old` 数据迁移。
 
@@ -28,22 +28,28 @@
 - TanStack CLI 在干净的临时副本生成 add-on，主工作区保留原项目配置并按 suki-auth 接入。Better Auth 1.7.26 使用 signIn.social，回调为 /api/auth/callback/suki-id。
 - 本地模拟 OIDC 完成 S256、用户信息回调与会话读取。PGlite 验证 Makers RPC 权限、驱动和认证用户写入。Turso 使用模拟 HTTP 管道，Vercel 只验证 waitUntil 收到 Promise。
 - Cloudflare 本地 D1 完成初始迁移，Workers KV 完成单键写读删。EdgeOne 桥接签名和批量操作使用内存替身。Vercel 和 EdgeOne 构建产物本地验证匿名路由。
-- 线上仍需登记 OIDC 回调，验证平台数据库与 KV、Makers 边缘路由优先级、TEO 真实调用以及 Vercel 响应后的计数持久化。P1 实现后再验证投影重建及无 KV 跳转。
+- 线上仍需登记 OIDC 回调，验证平台数据库与 KV、Makers 边缘路由优先级、TEO 真实调用以及 Vercel 响应后的计数持久化。上线前再验证投影重建及无 KV 跳转。
 
 ## P1 后端
 
-- [ ] `src/features/links/link-input.ts`：slug 规则、随机生成、保留表；保留表覆盖全部顶层路由段的测试
-- [ ] 表结构：`link`、`setting`、`visitHour`、`visitDay`（Better Auth schema 插件 + 两份迁移）
-- [ ] `src/server/redirect.ts`：跳转解析（CLAUDE.md §5 每一步）、PBKDF2 密码摘要、访问 Cookie 签名与校验
-- [ ] 跳转服务端路由 `/$slug` 与 `/`；EdgeOne 跳转入口打包
-- [ ] 链接数据层与 KV 同步（DATA.md §3）；服务端函数：列表 / 读取 / 创建 / 编辑 / 删除
-- [ ] 访客服务端函数：密码校验（补齐 1 秒）、确认页目标
-- [ ] 设置读写与 `c_site` 同步；统计凭据（TEO、Cloudflare）加密存储；重建边缘数据（分页）
-- [ ] 导入（分块）与导出
-- [ ] 访问统计（CLAUDE.md §6.4）：`server/analytics/` 的 teo / cloudflare / database 三种来源返回同一结构；数据库计数写入（跳转成功后经 `defer`）；EdgeOne 附加面板
-- [ ] 测试：内存 KV + 本地 D1 与 PostgreSQL，验证数据库与 KV 的持久状态
+- [x] `src/features/links/link-input.ts`：slug 规则、随机生成、保留表；保留表覆盖全部顶层路由段的测试
+- [x] 表结构：`link`、`setting`、`visitHour`、`visitDay`（Better Auth schema 插件 + 两份迁移）
+- [x] `src/server/redirect.ts`：跳转解析（CLAUDE.md §5 每一步）、PBKDF2 密码摘要、访问 Cookie 签名与校验
+- [x] 跳转服务端路由 `/$slug` 与 `/`；EdgeOne 跳转入口打包
+- [x] 链接读写与 KV 同步，读取 / 创建 / 编辑 / 删除服务端函数，管理员中间件。
+- [x] 列表搜索、排序和游标分页。
+- [x] 访客服务端函数：密码校验（补齐 1 秒）、确认页目标
+- [x] 设置读写与 `c_site` 同步；统计凭据（TEO、Cloudflare）加密存储；重建边缘数据（分页）
+- [x] 导入（分块）与导出
+- [x] 访问统计（CLAUDE.md §6.4）：`server/analytics/` 的 teo / cloudflare / database 三种来源返回同一结构；数据库计数写入（跳转成功后经 `defer`）；EdgeOne 附加数据
+- [x] 测试：内存 KV + 本地 D1 与 PostgreSQL，验证数据库与 KV 的持久状态
+
+- [ ] 端到端验证管理操作与真实平台统计。数据库趋势和 Top 排名已统一按 UTC 小时写入，需验证线上异步写入及平台统计口径。
 
 ## P2 前端
+
+- [ ] 接入 HeroUI 访客页、后台导航、自动换列的链接卡片、编辑与备份、统计概览和设置。
+- [ ] 补齐地理分布图与 EdgeOne 附加统计面板。
 
 - [ ] 全站直接使用 HeroUI v3，按 DESIGN.md 完成浅深色主题和浮层、焦点、禁用状态。
 - [ ] 链接管理用独立 Card，随容器宽度自动换列。连续缩放、切换侧栏、分屏、长 URL、键盘操作及滚动加载都要验收。

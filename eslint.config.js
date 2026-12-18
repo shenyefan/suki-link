@@ -28,6 +28,7 @@ export default [
       '.nitro',
       '.tanstack',
       'edge-functions',
+      'middleware.js',
     ],
   },
 ]

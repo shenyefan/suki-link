@@ -31,10 +31,10 @@ export const platform: Platform = {
   kv: bridgeKV(settings.baseURL, settings.secret),
   analytics: {
     kind: 'teo',
-    client: (secretId, secretKey) =>
+    client: (secretId, secretKey, region) =>
       new teo.v20220901.Client({
         credential: { secretId, secretKey },
-        region: '',
+        region,
       }),
   },
 }

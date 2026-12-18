@@ -1,4 +1,13 @@
-import { createRouter as createTanStackRouter } from '@tanstack/react-router'
+import {
+  AppBoundary,
+  RouteError,
+  NotFound,
+} from './features/errors/app-boundary'
+import {
+  defaultParseSearch,
+  defaultStringifySearch,
+  createRouter as createTanStackRouter,
+} from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { routeTree } from './routeTree.gen'
 import { getContext } from './integrations/tanstack-query/root-provider'
@@ -9,6 +18,28 @@ export function getRouter() {
 
   const router = createTanStackRouter({
     routeTree,
+    parseSearch(search) {
+      const parsed = defaultParseSearch(search)
+      // 短码是原始文本，不能把 null、科学计数法或长数字转换成 JSON 值。
+      const slug = new URLSearchParams(search).get('slug')
+      if (slug && /^[a-z0-9]{1,64}$/i.test(slug)) return { ...parsed, slug }
+      return parsed
+    },
+    stringifySearch(search) {
+      const encoded = defaultStringifySearch(search)
+      if (
+        typeof search.slug !== 'string' ||
+        !/^[a-z0-9]{1,64}$/i.test(search.slug)
+      )
+        return encoded
+      const params = new URLSearchParams(encoded)
+      params.set('slug', search.slug)
+      return '?' + params.toString()
+    },
+    defaultErrorComponent: RouteError,
+    defaultNotFoundComponent: NotFound,
+    disableGlobalCatchBoundary: true,
+    InnerWrap: AppBoundary,
     context,
     scrollRestoration: true,
     // 指针停留在链接上时预加载目标路由。

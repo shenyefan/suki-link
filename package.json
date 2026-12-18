@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vite dev --port 3000",
     "dev:cloudflare": "vite dev --mode cloudflare --port 3000",
-    "dev:edgeone": "cross-env DEPLOY_TARGET=edgeone pnpm dlx edgeone@1.7.5 makers dev --skip-env-sync --skip-ai-gateway-sync",
+    "dev:edgeone": "node scripts/build-edgeone-edge.mjs && cross-env DEPLOY_TARGET=edgeone pnpm dlx edgeone@1.7.5 makers dev --skip-env-sync --skip-ai-gateway-sync",
     "build": "vite build",
     "build:node": "vite build",
     "build:cloudflare": "vite build --mode cloudflare",
@@ -22,9 +22,11 @@
     "test": "vitest run",
     "lint": "eslint",
     "format": "prettier --write . && eslint --fix",
-    "check": "prettier --check ."
+    "check": "prettier --check .",
+    "smoke:cloudflare": "node scripts/smoke-cloudflare.mjs"
   },
   "dependencies": {
+    "@better-auth/kysely-adapter": "1.7.26",
     "@edgeone/makers-pg": "0.0.2",
     "@heroui/react": "^3.2.9",
     "@heroui/styles": "^3.2.9",
@@ -39,6 +41,7 @@
     "@upstash/redis": "^1.41.1",
     "@vercel/functions": "^4.0.1",
     "better-auth": "1.7.26",
+    "bowser": "^2.15.1",
     "kysely": "^0.29.9",
     "nitro": "3.0.261103-rc",
     "pg": "^8.23.1",

@@ -42,6 +42,27 @@ Object.assign(process.env, {
   KV_REST_API_URL: 'https://example.invalid',
   KV_REST_API_TOKEN: 'test',
 })
+const originalFetch = globalThis.fetch
+globalThis.fetch = async (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : input)
+  if (url.hostname === 'example.invalid') {
+    const commands = JSON.parse(init?.body ?? '[]')
+    const execute = (cmd) => ({
+      result:
+        cmd[1] === 'l_demo'
+          ? JSON.stringify({
+              id: 'id',
+              v: 1,
+              url: 'https://example.org/destination',
+            })
+          : null,
+    })
+    return Response.json(
+      Array.isArray(commands[0]) ? commands.map(execute) : execute(commands),
+    )
+  }
+  return originalFetch(input, init)
+}
 let handle
 try {
   if (target === 'edgeone') {
@@ -57,14 +78,49 @@ try {
       await import('../.vercel/output/functions/__server.func/index.mjs')
     handle = async (req, res) => {
       const response = await handler.fetch(
-        new Request(base + req.url, { headers: req.headers }),
+        new Request(base + req.url, {
+          method: req.method,
+          headers: req.headers,
+        }),
         { waitUntil: () => {} },
       )
       res.writeHead(response.status, Object.fromEntries(response.headers))
       res.end(await response.text())
     }
   } else throw new Error('Expected vercel or edgeone')
-  for (const path of ['/', '/login', '/dashboard']) {
+  if (target === 'vercel') {
+    for (const [slug, expected] of [
+      ['DEMO', 'https://example.org/destination'],
+      ['missing', '/not-found'],
+    ]) {
+      const result = await fetch(base + '/' + slug, {
+        method: 'HEAD',
+        redirect: 'manual',
+      })
+      console.log('HEAD', slug, result.status, result.headers.get('location'))
+      assert.equal(result.status, 302)
+      assert.equal(result.headers.get('location'), expected)
+    }
+  }
+  for (const accept of ['text/html', 'application/json']) {
+    const result = await fetch(base + '/confirm', {
+      method: 'POST',
+      headers: { accept },
+    })
+    assert.equal(result.status, 403)
+    const body = await result.text()
+    if (accept === 'text/html') assert.match(body, /无权访问此页面/)
+    else assert.doesNotMatch(body, /<html/)
+    console.log(target, 'POST /confirm', accept, result.status)
+  }
+  for (const path of [
+    '/',
+    '/login',
+    '/dashboard',
+    '/expired',
+    '/not-found',
+    '/password?slug=abc&q=a%3D1',
+  ]) {
     const result = await fetch(base + path, { redirect: 'manual' })
     console.log(target, path, result.status, result.headers.get('location'))
 
@@ -80,6 +136,7 @@ try {
     }
   }
 } finally {
+  globalThis.fetch = originalFetch
   server.close()
   server.closeAllConnections()
 }

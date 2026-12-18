@@ -4,7 +4,7 @@
 
 ## 1. 数据库
 
-表由 Better Auth 管理：核心表（`user`、`session`、`account`、`verification`、`rateLimit`）与自有表（经 schema 插件声明，写法同 suki-auth `src/lib/schema.ts`）。迁移由 Better Auth CLI 生成，SQLite 系列与 PostgreSQL 各一份：`migrations/0001_initial.sql`、`migrations/postgres/0001_initial.sql`。
+表由 Better Auth 管理：核心表（`user`、`session`、`account`、`verification`、`rateLimit`）与自有表（经 schema 插件声明，写法同 suki-auth `src/lib/schema.ts`）。认证表使用 `0001_initial.sql`，业务表使用 `0002_links.sql`。SQLite 文件位于 `migrations/`，PostgreSQL 文件位于 `migrations/postgres/`。
 
 部署目标决定驱动与迁移，业务表和 KV 的序列化格式保持一致。
 
@@ -38,11 +38,11 @@ EdgeOne 沿用 suki-auth 的 `suki_query` RPC，供云函数执行服务端构�
 
 ### 1.2 `setting`
 
-键值表，缺行取默认值。
+键值表，缺行取默认值。Better Auth 适配器为每张表使用独立的字符串 id 主键，设置键与下方的统计维度组合由唯一约束保证业务唯一性。
 
 | 列          | 类型   | 说明 |
 | ----------- | ------ | ---- |
-| `key`       | string | 主键 |
+| `key`       | string | 唯一 |
 | `value`     | string | JSON |
 | `updatedAt` | date   |      |
 
@@ -61,24 +61,24 @@ EdgeOne 沿用 suki-auth 的 `suki_query` RPC，供云函数执行服务端构�
 
 `visitHour`：
 
-| 列       | 类型    | 约束                     | 说明                      |
-| -------- | ------- | ------------------------ | ------------------------- |
-| `linkId` | string  | 主键之一，引用 `link.id` | 删除链接时一并删除        |
-| `hour`   | string  | 主键之一                 | UTC 小时，`2026-11-23T08` |
-| `count`  | integer | 非空                     | 该小时的访问次数          |
+| 列       | 类型    | 约束                           | 说明                      |
+| -------- | ------- | ------------------------------ | ------------------------- |
+| `linkId` | string  | 组合唯一键之一，引用 `link.id` | 删除链接时一并删除        |
+| `hour`   | string  | 组合唯一键之一                 | UTC 小时，`2026-11-23T08` |
+| `count`  | integer | 非空                           | 该小时的访问次数          |
 
 `visitDay`：
 
-| 列          | 类型    | 约束                     | 说明                                                                                                                             |
-| ----------- | ------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `linkId`    | string  | 主键之一，引用 `link.id` | 删除链接时一并删除                                                                                                               |
-| `day`       | string  | 主键之一                 | UTC 日期，`2026-11-23`                                                                                                           |
-| `dimension` | string  | 主键之一                 | `country`、`referrer`、`device`、`browser`、`os`                                                                                 |
-| `value`     | string  | 主键之一                 | 国家为 ISO 3166-1 两位代码（取不到为空串）；来源为 Referer 主机（直接访问为空串）；设备为 `desktop`、`mobile`、`tablet`、`other` |
-| `count`     | integer | 非空                     | 该日该维度取值的访问次数                                                                                                         |
+| 列          | 类型    | 约束                           | 说明                                                                                                                             |
+| ----------- | ------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `linkId`    | string  | 组合唯一键之一，引用 `link.id` | 删除链接时一并删除                                                                                                               |
+| `day`       | string  | 组合唯一键之一                 | UTC 小时，`2026-11-23T08`，旧记录为日期                                                                                          |
+| `dimension` | string  | 组合唯一键之一                 | `country`、`referrer`、`device`、`browser`、`os`                                                                                 |
+| `value`     | string  | 组合唯一键之一                 | 国家为 ISO 3166-1 两位代码（取不到为空串）；来源为 Referer 主机（直接访问为空串）；设备为 `desktop`、`mobile`、`tablet`、`other` |
+| `count`     | integer | 非空                           | 该时间段该维度取值的访问次数                                                                                                     |
 
-- 写入：每次计数一条 `visitHour` 与一条五行的 `visitDay`，均为 `INSERT … ON CONFLICT (主键) DO UPDATE SET count = count + excluded.count`。
-- 查询：24 小时视图读 `visitHour`；7 天、30 天的时序按 `day` 汇总 `visitHour`；Top 维度读 `visitDay`。
+- 写入：每次计数一条 `visitHour` 与一条五行的 `visitDay`，均为 `INSERT … ON CONFLICT (组合唯一键) DO UPDATE SET count = count + excluded.count`。
+- 查询：24 小时视图读 `visitHour`；7 天、30 天的时序按 `day` 汇总 `visitHour`；Top 维度读 `visitDay`。新记录按小时写入现有文本列，旧日期记录仅参与 7 天和 30 天排名。旧数据无法还原小时分布，切换后首个 24 小时内排名可能不完整。
 - 不设清理；查询只读最近 30 天。
 
 ## 2. KV
@@ -138,7 +138,7 @@ slug 只含小写字母与数字（≤ 64 位），直接作为键的一部分�
 
 ## 3. 同步规则
 
-数据库先写，成功后再写 KV。KV 写失败不回滚数据库，返回 `{ error: 'kv_sync_failed' }`。
+创建、编辑和跳转设置先写数据库，再写 KV。KV 失败时按 ID 和更新时间撤销本次写入，再按数据库恢复相关键。删除先撤下 KV，再删除数据库记录，避免 KV 失败造成统计级联丢失。导入按批次撤销本批新增行，保留此前成功的批次。失败向用户说明原因，无法确认恢复时返回 `rollback_failed`，提示核对记录并重建边缘数据。访问计数失败不影响跳转，不重试。
 
 | 操作         | 数据库                                              | KV                                                                    |
 | ------------ | --------------------------------------------------- | --------------------------------------------------------------------- |
@@ -151,7 +151,7 @@ slug 只含小写字母与数字（≤ 64 位），直接作为键的一部分�
 | 重建边缘数据 | 只读                                                | 分页重写全部 `l_*` 与 `c_site`；再分页 `list l_` 删除数据库中没有的键 |
 
 - **分块**：Cloudflare Workers 每次调用的 KV 操作数有上限（1000），导入与重建都由前端分块驱动（导入每块 ≤ 100 条；重建按游标每次处理 200 个键），服务端函数每次只处理一块。
-- **EdgeOne 桥接**：桥接边缘函数接受批量操作 `{ ops: [{ op: 'put', key, value } | { op: 'delete', key } | { op: 'get', key } | { op: 'list', prefix, cursor }] }`，一块数据一次往返。
+- **EdgeOne 桥接**：桥接边缘函数接受批量操作 `[{ op: 'put', key, value } | { op: 'delete', key } | { op: 'get', key } | { op: 'list', prefix, cursor }]`，每批最多 50 项，较大的块需分批。
 - **无 KV 的部署**：上表 KV 列全部跳过，跳转直接读数据库；“重建边缘数据”不显示。
 - **一致性**：KV 为最终一致（约 60 秒全球可见）。重命名期间旧 slug 可能仍短暂可用、新 slug 可能短暂 404，不做补偿。
 

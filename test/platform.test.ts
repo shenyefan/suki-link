@@ -1,3 +1,10 @@
+import { countVisit } from '../src/server/analytics/count'
+import { databaseReport, windowFor } from '../src/server/analytics/report'
+import { openDatabase, queryLinks } from '../src/server/database'
+import { getAdapter } from 'better-auth/db/adapter'
+import { schemaPlugin } from '../src/lib/schema'
+import { linkStore } from '../src/server/links'
+import { linkInput } from '../src/features/links/link-input'
 import { Kysely } from 'kysely'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -70,6 +77,7 @@ describe('P0', () => {
     const db = new DatabaseSync(':memory:')
     try {
       db.exec(readFileSync('migrations/0001_initial.sql', 'utf8'))
+      db.exec(readFileSync('migrations/0002_links.sql', 'utf8'))
       const issuer = options.SUKI_ID_URL
       vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
         if (String(input) === issuer + '/token')
@@ -161,6 +169,7 @@ describe('P0', () => {
         readFileSync('migrations/postgres/0001_initial.sql', 'utf8'),
       )
       expect((await db.query('select * from "rateLimit"')).rows).toEqual([])
+      await db.exec(readFileSync('migrations/postgres/0002_links.sql', 'utf8'))
       await db.exec(readFileSync('migrations/edgeone/suki_query.sql', 'utf8'))
       await db.exec(
         'grant select,insert,update,delete on all tables in schema public to service_role;set role anon;',
@@ -200,6 +209,49 @@ describe('P0', () => {
       const { platform } = await import('../src/server/platform/edgeone')
       const auth = createAuth(platform)
       const { internalAdapter } = await auth.$context
+      const business = await getAdapter({
+        database: platform.database,
+        plugins: [schemaPlugin()],
+      })
+      const links = linkStore(business, null)
+      const saved = await links.save(
+        linkInput.parse({
+          slug: 'pgtest',
+          url: 'https://example.org',
+          comment: 'PG Test',
+        }),
+      )
+      expect(saved).toMatchObject({ link: { slug: 'pgtest' } })
+      const sqlDb = await openDatabase(platform.database)
+      const page = await queryLinks(
+        {
+          sort: 'newest',
+          search: 'PG Test',
+          cursor: {
+            slug: 'last',
+            id: 'z',
+            createdAt: new Date(Date.now() + 10000).toISOString(),
+          },
+        },
+        sqlDb,
+      )
+      expect(page.items[0]?.slug).toBe('pgtest')
+      const stamp = new Date('2026-12-17T12:00:00Z')
+      for (let i = 0; i < 2; i++)
+        await countVisit(
+          page.items[0]?.id ?? '',
+          new Headers(),
+          null,
+          sqlDb,
+          stamp,
+        )
+      const stats = await databaseReport(
+        sqlDb,
+        windowFor('24h', stamp),
+        'pgtest',
+      )
+      expect(stats.total).toBe(2)
+      expect(stats.top.referrer).toEqual([{ key: '', count: 2 }])
       const admin = await internalAdapter.createUser(
         { name: "O'Brien", email: 'admin@example.org', emailVerified: true },
         { method: 'oauth' },
@@ -214,6 +266,7 @@ describe('P0', () => {
   it('checks the allowlist before creating an account and persists sessions', async () => {
     const db = new DatabaseSync(':memory:')
     db.exec(readFileSync('migrations/0001_initial.sql', 'utf8'))
+    db.exec(readFileSync('migrations/0002_links.sql', 'utf8'))
     try {
       const auth = createAuth({
         ...config(options),
@@ -329,4 +382,91 @@ it('sends bound values to the Marketplace Turso endpoint', async () => {
   const work = Promise.resolve('counted')
   platform.analytics.defer(work)
   expect(waitUntil).toHaveBeenCalledWith(work)
+})
+it('persists links before KV, renames safely and keeps secrets private', async () => {
+  const db = new DatabaseSync(':memory:')
+  try {
+    for (const migration of ['0001_initial', '0002_links'])
+      db.exec(readFileSync('migrations/' + migration + '.sql', 'utf8'))
+    const adapter = await getAdapter({
+      database: db,
+      plugins: [schemaPlugin()],
+    })
+    const entries = new Map<string, string>()
+    const events: string[] = []
+    let failDelete = false
+    const store = linkStore(adapter, {
+      get: async (key) => entries.get(key) ?? null,
+      put: async (key, value) => {
+        events.push('put ' + key)
+        if (key === 'l_failed') throw new Error('offline')
+        entries.set(key, value)
+      },
+      delete: async (key) => {
+        events.push('delete ' + key)
+        if (failDelete && key === 'l_second') throw new Error('offline')
+        entries.delete(key)
+      },
+      list: async () => ({ keys: [...entries.keys()] }),
+    })
+    const input = linkInput.parse({
+      slug: 'FIRST',
+      url: 'https://example.org/',
+      comment: 'private',
+      password: 'test',
+    })
+    const result = await store.save(input)
+    if (!('link' in result)) throw new Error(result.error)
+    const { id } = result.link
+    expect(result.link).not.toHaveProperty('passwordHash')
+    expect(result.link.hasPassword).toBe(true)
+    expect(entries.get('l_first')).not.toContain('private')
+    expect(entries.get('l_first')).not.toContain('pbkdf2')
+    expect(await store.save(input)).toEqual({ error: 'slug_taken' })
+    const changed = linkInput.parse({ slug: 'second', url: input.url })
+    expect(await store.save(changed, id)).toMatchObject({
+      link: { id, hasPassword: true },
+    })
+    expect(events).toEqual(['put l_first', 'put l_second', 'delete l_first'])
+    expect(await linkStore(adapter, null).projection('second')).toEqual(
+      JSON.parse(entries.get('l_second') ?? 'null'),
+    )
+    expect(await store.save({ ...changed, slug: 'failed' }, id)).toEqual({
+      error: 'kv_sync_failed',
+    })
+    expect((await store.read(id))?.slug).toBe('second')
+    expect(entries.has('l_second')).toBe(true)
+    expect(await store.save({ ...changed, slug: 'failed' })).toEqual({
+      error: 'kv_sync_failed',
+    })
+    expect(await store.projection('failed')).toBeNull()
+    failDelete = true
+    expect(await store.save({ ...changed, slug: 'third' }, id)).toEqual({
+      error: 'kv_sync_failed',
+    })
+    expect(entries.has('l_third')).toBe(false)
+    expect((await store.read(id))?.slug).toBe('second')
+    db.prepare('insert into "visitHour" values (?,?,?,?)').run(
+      'h',
+      id,
+      '2026-01-01T12',
+      1,
+    )
+    db.prepare('insert into "visitDay" values (?,?,?,?,?,?)').run(
+      'd',
+      id,
+      '2026-01-01',
+      'country',
+      'CN',
+      1,
+    )
+    expect(await store.remove(id)).toEqual({ error: 'kv_sync_failed' })
+    expect(db.prepare('select * from "visitHour"').all()).toHaveLength(1)
+    failDelete = false
+    expect(await store.remove(id)).toEqual({ ok: true })
+    for (const table of ['link', 'visitHour', 'visitDay'])
+      expect(db.prepare('select * from "' + table + '"').all()).toHaveLength(0)
+  } finally {
+    db.close()
+  }
 })

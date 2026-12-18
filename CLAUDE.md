@@ -56,7 +56,7 @@
 | 跳转所需的站点设置           | KV `c_site`                       | 跳转入口                     |
 
 - 后台的列表、搜索、排序、分页全部走 SQL，**不对 KV 做 list 查询**（KV 的 list 只在“重建边缘数据”时用来清理多余键）。
-- 每次写入先写数据库，成功后再写 KV（`put` / `delete`）。KV 写失败时数据库不回滚，服务端函数返回 `{ error: 'kv_sync_failed' }`，界面提示后可在设置页执行“重建边缘数据”：按数据库全量重写 `l_*` 与 `c_site`，并删除数据库中已不存在的 `l_*` 键。
+- 创建、编辑和跳转设置先写数据库，再写 KV。KV 失败时按 ID 和更新时间撤销本次写入，再按数据库恢复相关键。删除先撤下 KV，再删除数据库记录，避免 KV 失败造成统计级联丢失。导入按批次撤销本批新增行，保留此前成功的批次。失败向用户说明原因，无法确认恢复时返回 `rollback_failed`，提示核对记录并重建边缘数据。访问计数失败不影响跳转，不重试。
 - 有 KV 的平台上，跳转只读 KV，KV 中没有即视为不存在，不回落查询数据库（避免随机 slug 扫描打到数据库）。没有 KV 的部署（Node 未配置 Upstash）跳转直接读数据库。
 - KV 为最终一致（Cloudflare 与 EdgeOne 约 60 秒内全球可见）：新建、修改、删除在其他边缘节点生效有延迟，这是平台特性，不做补偿。
 - 键名、值格式与同步规则的完整契约见 [DATA.md](DATA.md)。
@@ -102,12 +102,12 @@
 
 ### 4.3 EdgeOne 的跳转与 KV 写入
 
-P0 目前只生成固定路径的桥接函数，每批 1–50 项，按顺序执行，无事务保证。边缘中间件和动态路由的优先级仍待平台实测。
+构建生成边缘跳转中间件和固定路径的桥接函数。桥接写入每批 1–50 项，按顺序执行，无事务保证。边缘中间件和动态路由的优先级仍待平台实测。
 
 EdgeOne KV 只能在边缘运行时（Edge Functions / 中间件，V8）访问，而 Nitro 产物是云函数（Node）。因此：
 
 - **写入**：云函数（`server/platform/edgeone.ts`）经 KV 桥接边缘函数（源码在 `server/platform/edgeone-edge.ts`，由构建脚本打包，对外路径为保留路径 `/api/edge-kv`）执行 `get` / `put` / `delete` / `list`。桥接地址取自 `BETTER_AUTH_URL`，不从请求头推断；鉴权为 `Authorization: Bearer <由 BETTER_AUTH_SECRET 经 HKDF 派生的令牌>`，不复用管理员凭据。
-- **跳转**：跳转必须在边缘直接读 KV，不能绕经云函数再回桥接（两跳，违背 KV 加速的目的）。候选方案由 P0 实测定稿：
+- **跳转**：跳转必须在边缘直接读 KV，不能绕经云函数再回桥接（两跳，违背 KV 加速的目的）。当前构建采用方案 1，线上仍需验证 KV 绑定和密钥可用性：
   1. 边缘中间件 `middleware.js`：`matcher` 只匹配单段路径，保留路径与非法 slug 调 `next()` 交给云函数，其余读 KV 后直接响应；前提是中间件内可访问 KV 全局变量。
   2. 边缘函数动态路由 `edge-functions/[slug].js`：前提是它不会截获 `/dashboard` 等云函数路由与静态资源。
 - 两种方案都由构建脚本把 §5 的跳转解析模块（`src/server/redirect.ts`，只用 Web 标准 API）打包为边缘运行时产物，与 TanStack 服务端路由共用同一份逻辑，不手写第二份。
@@ -115,13 +115,15 @@ EdgeOne KV 只能在边缘运行时（Edge Functions / 中间件，V8）访问�
 
 ## 5. 跳转规则
 
+读取 KV 失败或当前版本投影字段损坏时返回禁止缓存的 503，不计数。未知版本的链接按不存在处理。
+
 跳转解析是纯函数模块 `src/server/redirect.ts`：输入请求、KV 记录（或数据库行映射成的同一结构）、站点设置与签名密钥，输出 `Response`。它不依赖 React、TanStack 或 Node 模块，四个平台与 EdgeOne 边缘运行时共用。
 
 1. 只处理单段路径 `GET` / `HEAD /{slug}`。`decodeURIComponent` 后转小写；不符合 slug 规则（§6.1）或属于保留路径时不处理（交给路由的其他部分 / 404）。
 2. 读取 `l_<slug>` 与 `c_site`（并行）。记录不存在 → `302` 到 `/not-found`。
 3. `expiresAt` 已过 → `302` 到 `/expired`。
 4. 设有密码且请求没有有效的访问 Cookie → `302` 到 `/password?slug=<slug>&q=<原查询串>`。
-5. 需要确认（`confirm`）→ `302` 到 `/confirm?slug=<slug>&q=<原查询串>`。确认页经服务端函数按 slug 从数据库取目标地址展示，**目标地址不经 URL 参数传递**（`old` 的 `/confirm?target=` 可被用来伪造任意目标）。
+5. 需要确认（`confirm`）→ `302` 到 `/confirm?slug=<slug>&q=<原查询串>`。受密码保护的链接使用限定在 /confirm 的短期签名 Cookie 传递验证结果。确认提交使用同源 POST，成功后以 303 跳转。确认页经服务端函数按 slug 从数据库取目标地址展示，**目标地址不经 URL 参数传递**（`old` 的 `/confirm?target=` 可被用来伪造任意目标）。
 6. 计算目标地址：`forwardQuery` 开启时把请求查询参数合并进目标地址（同名参数以请求为准），否则原样。
 7. `cloaking` 开启 → `200` 返回只含全屏 iframe 的 HTML（目标地址转义，`Cache-Control: no-store`）；目标站点禁止被嵌入时由浏览器决定，不做探测。
 8. 否则按设置的状态码（默认 `302`，可选 `301` / `307` / `308`）跳转。
@@ -139,7 +141,9 @@ EdgeOne KV 只能在边缘运行时（Edge Functions / 中间件，V8）访问�
 - **保留 slug**：`src/features/links/link-input.ts` 的 `RESERVED_SLUGS` 覆盖所有只含字母数字的顶层路由段（`api`、`dashboard`、`login`、`password`、`confirm`、`expired` 等）与构建产物顶层目录（如 `assets`）；测试从 `routeTree.gen.ts` 取全部顶层路由段，断言符合 slug 规则的都在保留表中（含连字符的如 `not-found` 天然不会冲突）。设置中可再追加保留词。
 - **目标地址**：`http` / `https` 绝对地址，≤ 2048 字符。
 - **过期时间**：创建与编辑时必须晚于当前时间；导入备份时允许已过期的值。
-- **重命名 slug**：数据库更新 slug 后，KV 先 `put` 新键、再 `delete` 旧键。
+- **重命名 slug**：数据库更新 slug 后，KV 先 `put` 新键、再 `delete` 旧键。任何一步失败都尝试恢复数据库记录和新旧两个键。
+
+**错误响应**：浏览器直接访问的 GET / POST 请求遇到非 HTML 的 4xx、5xx 响应时，通过 `documentResponse` 显示中文错误页，保留状态码和 Retry-After，禁用缓存。路由错误和根文档错误分别由路由错误组件和独立文档处理。EdgeOne 跳转中间件复用同一响应转换。接口请求保留原响应格式，HEAD 不附加正文。不得把内部异常消息、凭据或调用栈插入错误页面。
 
 ### 6.2 认证
 
@@ -151,7 +155,7 @@ EdgeOne KV 只能在边缘运行时（Edge Functions / 中间件，V8）访问�
 - **登录守卫**：`/dashboard` 的 `beforeLoad` 经 TanStack Query 读取会话（写法同 suki-auth `_workspace`），未登录时 `redirect({ to: '/login', search: { redirect } })`；回跳只接受站内相对路径。
 - **挂载**：Handler 在文件路由 `src/routes/api/auth/$.ts`，GET/POST 都转发给 `auth.handler(request)`。`src/lib/auth.ts` 只导出 `createAuth(platform)`；共用的懒加载实例在 `src/server/auth.ts`（`getAuth`），认证路由与服务端函数都从这里取。
 - **站点地址**：由 Better Auth 从 `BETTER_AUTH_URL` 读取，它决定回调地址，https 时启用 `__Secure-` 前缀与 `Secure` Cookie。每个部署都必须设置。
-- **插件按需启用**：未被功能实际使用的插件不注册（当前只有 `genericOAuth` 与 `tanstackStartCookies`）。
+- **插件按需启用**：未被功能实际使用的插件不注册（当前为 `schemaPlugin`、`genericOAuth` 与 `tanstackStartCookies`）。
 - 会话、限流存数据库（`rateLimit` 表），不配置 `secondaryStorage`，**不把认证数据放进 KV**。
 
 ### 6.3 服务端函数
@@ -197,7 +201,7 @@ P0 已验证请求上下文接收 waitUntil 的 Promise，线上响应后的实�
 
 - 只在跳转成功（§5 第 7、8 步）且方法为 `GET` 时计一次；状态页跳转与 `HEAD` 不计。
 - 跳转先返回响应，计数经 `platform.analytics.defer` 在响应之后写入，不阻塞跳转；写入失败只记日志。
-- 一次访问写两条语句：`visitHour` 按（链接 ID、小时）累加，`visitDay` 按（链接 ID、日期、维度、值）累加国家、来源、设备、浏览器、系统五个维度；都用 `INSERT … ON CONFLICT DO UPDATE SET count = count + 1`（SQLite 系列与 PostgreSQL 通用）。设备、浏览器、系统由服务端解析 User-Agent 得到。表结构见 DATA.md §1.3。
+- 一次访问写两条语句：`visitHour` 按（链接 ID、小时）累加，`visitDay` 按（链接 ID、UTC 小时、维度、值）累加国家、来源、设备、浏览器、系统五个维度；都用 `INSERT … ON CONFLICT DO UPDATE SET count = count + 1`（SQLite 系列与 PostgreSQL 通用）。设备、浏览器、系统由服务端解析 User-Agent 得到。表结构见 DATA.md §1.3。
 - 计数按链接 ID 记录，重命名 slug 不影响历史；删除链接时一并删除其计数行。为此 KV 跳转记录带链接 `id`（DATA.md §2.2）。
 - 不设定时清理；查询只读最近 30 天。
 
@@ -339,7 +343,7 @@ components.json | vitest.config.ts | vite.config.ts | tsr.config.json
 - 服务端函数文件（`*.functions.ts`）只放 `createServerFn`：它会被客户端代码导入，构建时只剥离处理函数体；在其中再定义引用服务端模块的普通函数会把 `server-only` 模块带进客户端包而构建失败，共用的服务端逻辑放 `src/server/`。
 - `src/server/` 与 `src/lib/auth.ts` 的文件以 `import '@tanstack/react-start/server-only'` 标记。例外是 `server/redirect.ts` 与 `server/platform/edgeone-edge.ts`：它们还要打包进 EdgeOne 边缘运行时，只能依赖 Web 标准 API 与彼此，不 import TanStack、Better Auth、Node 模块或其他 `server/` 文件。
 - 按功能域组织（`src/features/<domain>/`、`src/components/ui/`），不设 `admin` 命名空间目录；权限在服务端逐请求校验。
-- 表结构变更：用 Better Auth CLI 生成 SQL 并更新 `0001_initial.sql`，同步生成 PostgreSQL 迁移；SQLite 迁移必须能在 D1、Turso 上执行。
+- 表结构变更：已有迁移保持不变，按 Better Auth schema 追加同编号的 SQLite 和 PostgreSQL 迁移；SQLite 迁移必须能在 D1、Turso 上执行。
 
 ## 13. 常用命令
 

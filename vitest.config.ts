@@ -1,7 +1,11 @@
+import path from 'node:path'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
-  resolve: { tsconfigPaths: true },
+  resolve: {
+    tsconfigPaths: true,
+    alias: { '#platform': path.resolve('src/server/platform/node.ts') },
+  },
   test: {
     include: ['test/**/*.test.ts'],
     environment: 'node',

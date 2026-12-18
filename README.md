@@ -40,25 +40,30 @@
 
 ## 本地开发
 
-P0 已接入平台层、SUKI ID 登录和后台守卫。链接管理、跳转解析与统计面板在 P1 / P2 实现。
+P0 已接入平台层、SUKI ID 登录和后台守卫。公开跳转、密码与确认页已接入。链接管理、备份、统计和设置已实现服务端函数，后台页面将在 P2 接入。真实 SUKI ID 登录和各平台线上读写仍待验收。
+
+运行 `pnpm build:cloudflare` 后执行 `pnpm smoke:cloudflare`，可在隔离的本地 D1 和 KV 上验证跳转、后台守卫和测试管理员读取链接。Vercel 和 EdgeOne 构建后分别执行 `node scripts/smoke-platform.mjs vercel` 和 `node scripts/smoke-platform.mjs edgeone`。本地模拟不覆盖线上中间件优先级和真实凭据。
 
 使用 Node.js ≥ 24 和 pnpm。执行 `pnpm install` 后，将 `.dev.vars.example` 的变量填入本地 `.env.local`，另加 Node 专用 `DATABASE_URL`。本地站点使用 `http://localhost:3000`，SUKI ID 应使用独立端口或域名。在 SUKI ID 的 OIDC 客户端登记 `http://localhost:3000/api/auth/callback/suki-id`，线上按实际域名另行登记。两个 URL 环境变量均填写站点源，不带路径。
 
 ```bash
 # 对空 PostgreSQL 库执行一次，连接串需已导入当前终端
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/postgres/0001_initial.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/postgres/0002_links.sql
 pnpm dev
 ```
+
+已有 P0 数据库仅需追加同方言的 `0002_links.sql`，无需重建认证表。Cloudflare 由 Wrangler 按迁移记录执行。
 
 ## 各平台接入
 
 - Node 配置进程环境后执行 `pnpm build:node`、`pnpm start`。Upstash 两项变量一起提供或一起省略。
 - Cloudflare 将本地变量填入 `.dev.vars`，执行 `pnpm db:migrate:cloudflare --local` 和 `pnpm dev:cloudflare`。部署前给 wrangler.jsonc 中的 DB 和 LINKS 配置实际 database_id 和 id，设置远端变量与密钥，确认目标库后运行 `pnpm db:migrate:cloudflare --remote`、`pnpm build:cloudflare` 和 `pnpm exec wrangler deploy`。
-- EdgeOne 绑定 Makers PostgreSQL（MY_PG），在空库依次运行 `migrations/postgres/0001_initial.sql` 和 `migrations/edgeone/suki_query.sql`。确认 service_role 可访问业务表。绑定独立 KV 全局变量 links_kv。云函数和边缘函数使用相同的 BETTER_AUTH_SECRET，Makers 密钥只交给云函数。`pnpm build:edgeone` 生成 .edgeone 和 edge-functions/api/edge-kv.js。部署后先确认未授权 POST /api/edge-kv 返回 403，再验证云函数批量读写。
-- Vercel 连接 Marketplace Turso 和 Upstash Redis，核对两组注入变量与上表一致。对空 Turso 库执行 `migrations/0001_initial.sql`，使用 `pnpm build:vercel`。每个环境使用独立的库与 KV。
+- EdgeOne 绑定 Makers PostgreSQL（MY_PG），在空库依次运行 `migrations/postgres/0001_initial.sql`、`migrations/postgres/0002_links.sql` 和 `migrations/edgeone/suki_query.sql`。确认 service_role 可访问业务表。绑定独立 KV 全局变量 links_kv。云函数和边缘函数使用相同的 BETTER_AUTH_SECRET，Makers 密钥只交给云函数。`pnpm build:edgeone` 生成 .edgeone 和 edge-functions/api/edge-kv.js。部署后先确认未授权 POST /api/edge-kv 返回 403，再验证云函数批量读写。
+- Vercel 连接 Marketplace Turso 和 Upstash Redis，核对两组注入变量与上表一致。对空 Turso 库依次执行 `migrations/0001_initial.sql` 与 `migrations/0002_links.sql`，使用 `pnpm build:vercel`。每个环境使用独立的库与 KV。
 
 ## 本地检查
 
 执行 `pnpm typecheck`、`pnpm test`、`pnpm lint` 和 `pnpm check`。构建 Vercel、EdgeOne 后分别运行 `node scripts/smoke-platform.mjs vercel` 和 `node scripts/smoke-platform.mjs edgeone` 检查匿名路由。模拟 OIDC、PGlite、Turso 请求和内存 KV 测试不连接线上资源。
 
-统计提供方凭据计划在 P1 由后台加密存储，详见 DATA.md。
+统计提供方凭据由后台加密存储，详见 DATA.md。

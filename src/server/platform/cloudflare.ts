@@ -14,6 +14,7 @@ export const platform: Platform = {
     delete: (key) => env.LINKS.delete(key),
     async list(prefix, cursor) {
       const page = await env.LINKS.list({
+        limit: 200,
         prefix,
         ...(cursor ? { cursor } : {}),
       })

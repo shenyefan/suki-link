@@ -3,6 +3,7 @@ import type { KV } from './types'
 
 interface EdgeKV extends Omit<KV, 'list'> {
   list: (options: {
+    limit: number
     prefix: string
     cursor?: string
   }) => Promise<{ keys: { name: string }[]; complete: boolean; cursor: string }>
@@ -51,6 +52,7 @@ export async function onRequest({
     switch (item.op) {
       case 'list': {
         const page = await links_kv.list({
+          limit: 200,
           prefix: item.prefix,
           cursor: item.cursor,
         })

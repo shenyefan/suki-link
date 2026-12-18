@@ -14,3 +14,4 @@ edge-functions
 .wrangler
 .nitro
 .tanstack
+/middleware.js
