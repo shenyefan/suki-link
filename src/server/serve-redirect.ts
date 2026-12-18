@@ -9,8 +9,9 @@ export async function serveRedirect(request: Request) {
   if (!home && !requestSlug(request)) return null
   const { platform } = await import('#platform')
   const { analytics, kv } = platform
-  if (analytics.kind === 'teo')
-    return home ? null : new Response(null, { status: 503 })
+  // EO 中间件不可用时仍通过签名桥读取同一个 KV，不能回退到数据库。
+  if (analytics.kind === 'teo' && !kv)
+    return new Response(null, { status: 503 })
   const read = async (key: string) => {
     if (kv) return kv.get(key)
     if (key === 'c_site') return (await settingsStore()).site()

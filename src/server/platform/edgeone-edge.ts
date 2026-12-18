@@ -57,7 +57,7 @@ export async function onRequest({
           const page = await links_kv.list({
             limit: 200,
             prefix: item.prefix,
-            cursor: item.cursor,
+            cursor: item.cursor ?? '',
           })
           result.push({
             keys: page.keys.map((k) => k.name),

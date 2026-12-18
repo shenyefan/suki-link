@@ -45,14 +45,18 @@ test('fetch requests and existing pages pass through', () => {
     expect(documentResponse(request, response)).toBe(response)
   }
 })
-test('EdgeOne 无法访问 KV 时浏览器收到 503 页面，HEAD 不带正文', async () => {
+test('EdgeOne 中间件和云端均无法访问 KV 时浏览器收到 503 页面，HEAD 不带正文', async () => {
   for (const method of ['GET', 'HEAD']) {
     const response = await middleware({
       request: new Request('https://example.org/abc', {
         method,
         headers: { 'sec-fetch-dest': 'document' },
       }),
-      next: async () => new Response('unexpected'),
+      next: async () =>
+        new Response(null, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        }),
     })
     expect(response.status).toBe(503)
     expect(response.headers.get('cache-control')).toBe('no-store')

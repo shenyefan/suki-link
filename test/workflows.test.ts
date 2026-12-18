@@ -178,6 +178,7 @@ it('runs edge routing, bypasses reserved routes and signs separate confirmation 
   const next = async () => new Response('next')
   vi.stubGlobal('links_kv', { get: read })
   try {
+    expect(await (await middleware({ request, next })).text()).toBe('next')
     const result = await middleware({ request, env, next })
     expect(result.headers.get('location')).toMatch(/^\/confirm/)
     const cookie = result.headers.get('set-cookie') ?? ''

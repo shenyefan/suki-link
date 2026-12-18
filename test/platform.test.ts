@@ -43,10 +43,13 @@ describe('P0', () => {
       get: (key: string) => data.get(key) ?? null,
       put: (key: string, value: string) => data.set(key, value),
       delete: (key: string) => data.delete(key),
-      list: () => ({
-        keys: Array.from(data.keys(), (name) => ({ name })),
-        complete: true,
-      }),
+      list: ({ cursor }: { cursor: string }) => {
+        expect(cursor).toBe('')
+        return {
+          keys: Array.from(data.keys(), (name) => ({ name })),
+          complete: true,
+        }
+      },
     })
     vi.stubGlobal('fetch', (url: URL, init: RequestInit) =>
       onRequest({
