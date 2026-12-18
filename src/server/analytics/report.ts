@@ -37,7 +37,7 @@ export async function databaseReport(db: DB, time: Window, slug?: string) {
       .groupBy('value')
       .orderBy('visits', 'desc')
       .orderBy('value')
-      .limit(10)
+      .limit(100)
       .execute()
     top[dimension] = rows.map((r) => ({
       key: r.value,
@@ -50,7 +50,7 @@ export async function databaseReport(db: DB, time: Window, slug?: string) {
       .groupBy('slug')
       .orderBy('visits', 'desc')
       .orderBy('slug')
-      .limit(10)
+      .limit(100)
       .execute()
     top.links = rows.map((r) => ({ key: r.slug, count: Number(r.visits) }))
   }
@@ -88,7 +88,7 @@ export async function analytics(range: Range, slug?: string) {
       const known = new Set(rows.map((r) => r.slug))
       result.top.links = result.top.links
         .filter((p) => known.has(p.key))
-        .slice(0, 10)
+        .slice(0, 100)
     }
     return { source: source.kind, ...result }
   } catch {

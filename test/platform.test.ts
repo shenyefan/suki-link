@@ -439,6 +439,7 @@ it('persists links before KV, renames safely and keeps secrets private', async (
     const { id } = result.link
     expect(result.link).not.toHaveProperty('passwordHash')
     expect(result.link.hasPassword).toBe(true)
+    expect(result.link.password).toBe('********')
     expect(entries.get('l_first')).not.toContain('private')
     expect(entries.get('l_first')).not.toContain('pbkdf2')
     expect(await store.save(input)).toEqual({ error: 'slug_taken' })

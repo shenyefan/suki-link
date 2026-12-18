@@ -20,7 +20,7 @@ export function publicLink({ passwordHash, ...row }: LinkRow) {
   return {
     ...row,
     hasPassword: !!passwordHash,
-    password: passwordHash ? '***' : '',
+    password: passwordHash ? '********' : '',
   }
 }
 function where(field: string, value: string) {
@@ -82,7 +82,8 @@ export function linkStore(adapter: Adapter, kv: KV | null) {
           return { error: 'slug_taken' } as const
         const passwordHash =
           password === undefined ||
-          (previous?.passwordHash && password === '***')
+          (previous?.passwordHash &&
+            (password === '********' || password === '***'))
             ? (previous?.passwordHash ?? null)
             : password === null
               ? null

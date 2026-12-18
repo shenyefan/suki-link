@@ -1,3 +1,4 @@
+import { SecretField } from '#/features/secret-field'
 import { Backup } from '#/features/links/backup'
 import { Blank } from '#/features/empty'
 import {
@@ -19,7 +20,6 @@ import {
   toast,
   Select,
   ListBox,
-  NumberField,
   Link,
   Description,
 } from '@heroui/react'
@@ -131,35 +131,22 @@ function Settings() {
     value?: string | number,
     secret = false,
   ) {
-    if (typeof value === 'number') {
-      const ttl = name === 'passwordTtl'
+    if (secret)
       return (
-        <NumberField
-          name={name}
-          minValue={ttl ? 60 : 4}
-          maxValue={ttl ? 2592000 : 32}
-          defaultValue={value}
-          formatOptions={{ useGrouping: false }}
-          isRequired
-        >
-          <Label>{label}</Label>
-          <NumberField.Group>
-            <NumberField.DecrementButton />
-            <NumberField.Input />
-            <NumberField.IncrementButton />
-          </NumberField.Group>
-        </NumberField>
+        <SecretField name={name} label={label} mask={String(value ?? '')} />
       )
-    }
+    const numeric = typeof value === 'number'
     return (
-      <TextField name={name} defaultValue={String(value ?? '')}>
+      <TextField
+        name={name}
+        defaultValue={String(value ?? '')}
+        isRequired={numeric}
+      >
         <Label>{label}</Label>
         <Input
-          autoComplete={secret ? 'new-password' : 'off'}
-          type={secret ? 'password' : 'text'}
-          onFocus={(e) => {
-            if (secret && e.target.value === '***') e.target.select()
-          }}
+          autoComplete="off"
+          type="text"
+          inputMode={numeric ? 'numeric' : 'text'}
         />
       </TextField>
     )
@@ -200,6 +187,17 @@ function Settings() {
               const form = new FormData(e.currentTarget)
               const value = (name: string) =>
                 String(form.get(name) ?? '').trim()
+              const credential = (
+                key: 'secretId' | 'secretKey' | 'apiToken',
+              ) => (data[key] && value(key) === data[key] ? '***' : value(key))
+              if (
+                !['slugLength', 'passwordTtl'].every((key) =>
+                  /^\d+$/.test(value(key)),
+                )
+              ) {
+                toast.danger('随机长度和密码有效期请填写整数')
+                return
+              }
               const input = settingsBatch.safeParse([
                 {
                   key: 'redirect',
@@ -224,9 +222,9 @@ function Settings() {
                       {
                         key: data.analytics,
                         value: {
-                          secretId: value('secretId'),
-                          secretKey: value('secretKey'),
-                          apiToken: value('apiToken'),
+                          secretId: credential('secretId'),
+                          secretKey: credential('secretKey'),
+                          apiToken: credential('apiToken'),
                           region: value('region') || 'ap-guangzhou',
                           zoneId:
                             value('zoneId') ||

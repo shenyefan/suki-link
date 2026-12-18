@@ -781,6 +781,67 @@
     display: grid;
     gap: 18px;
   }
+  .report {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .report .card {
+    min-width: 0;
+    max-height: clamp(18rem, 55dvh, 26rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .ranks .card,
+  .metric-groups .card {
+    overflow: hidden;
+  }
+  .ranks .card__title,
+  .metric-groups .card__title {
+    flex-shrink: 0;
+  }
+  .report .rank-list,
+  .report .metric-list {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    gap: 1rem;
+    padding-inline-end: 0.35rem;
+  }
+  .rank-list > .rank {
+    flex: none;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .metric-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 16px;
+  }
+  .report .metric-list {
+    gap: 0;
+  }
+  .metric-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    padding: 0.7rem 0;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .metric-row + .metric-row {
+    border-top: 1px solid var(--border);
+  }
+  .metric-row strong {
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+    font-size: 1rem;
+    margin-inline-start: auto;
+    overflow-wrap: anywhere;
+  }
   .ranks {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));

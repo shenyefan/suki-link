@@ -10,7 +10,6 @@ import {
   Chip,
   ProgressBar,
   Tooltip,
-  Disclosure,
 } from '@heroui/react'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'motion/react'
@@ -31,6 +30,11 @@ const titles: Record<string, string> = {
   device: '设备',
   browser: '浏览器',
   os: '操作系统',
+  status: 'HTTP 状态码',
+  resource: '资源类型',
+  province: '省份',
+  method: '请求方法',
+  cache: '缓存状态',
 }
 function Analytics() {
   const { slug } = Route.useSearch()
@@ -43,6 +47,8 @@ function Analytics() {
   const data = query.data
   const ok = data && !('error' in data) ? data : null
   const peak = Math.max(1, ...(ok?.series.map((p) => p.count) ?? []))
+  const metrics = ok?.extra
+  const available = metrics ? metricGroups(metrics) : []
   return (
     <>
       <div className="page-title analytics-title">
@@ -128,7 +134,9 @@ function Analytics() {
             请检查统计服务的连接和读取权限。
           </Blank>
         )
-      ) : ok.total === 0 ? (
+      ) : ok.total === 0 &&
+        !available.some((group) => group.items.some((item) => item.nonzero)) &&
+        !Object.values(ok.top).some((rows) => rows.length) ? (
         <Blank
           icon={ChartNoAxesCombined}
           title="这段时间还没有访问"
@@ -189,124 +197,123 @@ function Analytics() {
               <span>{ok.series.at(-1)?.key.replace('T', ' ')}</span>
             </Card.Footer>
           </Card>
-          <div className="ranks">
-            {Object.entries(ok.top).map(([key, items]) => (
-              <Card key={key}>
-                <Card.Title>{titles[key]}</Card.Title>
-                {!items.length && <Card.Description>暂无数据</Card.Description>}
-                {items.map((p, i) => {
-                  const label =
-                    key === 'country' && /^[A-Z]{2}$/.test(p.key)
-                      ? (new Intl.DisplayNames('zh-CN', { type: 'region' }).of(
-                          p.key,
-                        ) ?? p.key)
-                      : p.key || (key === 'referrer' ? '直接访问' : '未知')
-                  return (
-                    <div key={i} className="rank">
-                      <div className="flex justify-between gap-3">
-                        <span className="truncate" title={label}>
-                          {key === 'links' ? '/' : ''}
-                          {label}
-                        </span>
-                        <strong>{p.count.toLocaleString()}</strong>
+          {available.length > 0 && (
+            <section className="metric-groups" aria-label="平台指标">
+              {available.map(({ title, items }) => (
+                <Card key={title}>
+                  <Card.Title>{title}</Card.Title>
+                  <Card.Content className="metric-list">
+                    {items.map(({ label, value }) => (
+                      <div key={label} className="metric-row">
+                        <span>{label}</span>
+                        <strong>{value}</strong>
                       </div>
-                      <ProgressBar
-                        aria-label={label}
-                        value={p.count}
-                        maxValue={Math.max(ok.total, p.count, 1)}
-                      >
-                        <ProgressBar.Track>
-                          <ProgressBar.Fill />
-                        </ProgressBar.Track>
-                      </ProgressBar>
-                    </div>
-                  )
-                })}
-              </Card>
-            ))}
-          </div>
-          {'extra' in ok && !!ok.extra && (
-            <EdgeMetrics metrics={ok.extra as Record<string, string>} />
+                    ))}
+                  </Card.Content>
+                </Card>
+              ))}
+            </section>
           )}
+          <div className="ranks">
+            {Object.keys(titles).map((key) => {
+              const items = ok.top[key]
+              if (!items?.length) return null
+              return (
+                <Card key={key}>
+                  <Card.Title>{titles[key]}</Card.Title>
+                  <Card.Content className="rank-list">
+                    {items.map((p, i) => {
+                      const label =
+                        key === 'country' && /^[A-Z]{2}$/.test(p.key)
+                          ? (new Intl.DisplayNames('zh-CN', {
+                              type: 'region',
+                            }).of(p.key) ?? p.key)
+                          : p.key || (key === 'referrer' ? '直接访问' : '未知')
+                      return (
+                        <div key={i} className="rank">
+                          <div className="flex justify-between gap-3">
+                            <span className="truncate" title={label}>
+                              {key === 'links' ? '/' : ''}
+                              {label}
+                            </span>
+                            <strong>{p.count.toLocaleString()}</strong>
+                          </div>
+                          <ProgressBar
+                            aria-label={label}
+                            value={p.count}
+                            maxValue={Math.max(ok.total, p.count, 1)}
+                          >
+                            <ProgressBar.Track>
+                              <ProgressBar.Fill />
+                            </ProgressBar.Track>
+                          </ProgressBar>
+                        </div>
+                      )
+                    })}
+                  </Card.Content>
+                </Card>
+              )
+            })}
+          </div>
         </div>
       )}
     </>
   )
 }
+
 const panels: Record<string, string> = {
   traffic: '流量与带宽',
+  performance: '请求性能',
   security: '安全拦截',
-  functions: '边缘函数（当前域名）',
-  cloud: 'Pages 云函数（站点）',
-  builds: 'Pages 构建（站点）',
-  monthly: 'Pages 月度调用（站点）',
+  functions: '边缘函数 · 当前域名',
+  cloud: 'Pages 请求 · 站点',
+  builds: 'Pages 构建 · 站点',
+  monthly: '本月用量 · 站点',
 }
-function EdgeMetrics({ metrics }: { metrics: Record<string, string> }) {
-  return (
-    <Card>
-      <Card.Title>EdgeOne 平台指标</Card.Title>
-      {Object.keys(panels)
-        .filter((key) => key in metrics)
-        .map((key) => {
-          const value = metrics[key] ?? 'null'
-          const rows = new Map<string, number>()
-          function visit(node: unknown, path: string) {
-            if (Array.isArray(node)) {
-              node.forEach((v) => visit(v, path))
-              return
-            }
-            if (!node || typeof node !== 'object') return
-            const record = node as Record<string, unknown>
-            const label =
-              typeof record.MetricName === 'string' ? record.MetricName : path
-            for (const [field, v] of Object.entries(record)) {
-              if (['Timestamp', 'StartTime', 'EndTime'].includes(field))
-                continue
-              if (typeof v === 'number') {
-                const title = field === 'Value' ? label : field
-                rows.set(
-                  title,
-                  title.includes('Bandwidth')
-                    ? Math.max(rows.get(title) ?? 0, v)
-                    : (rows.get(title) ?? 0) + v,
-                )
-              } else if (typeof v === 'object') visit(v, label)
-            }
-          }
-          try {
-            const parsed: unknown = JSON.parse(value)
-            visit(
-              typeof parsed === 'string' ? JSON.parse(parsed) : parsed,
-              panels[key] ?? key,
-            )
-          } catch {
-            rows.clear()
-          }
-          return (
-            <Disclosure key={key}>
-              <Disclosure.Heading>
-                <Disclosure.Trigger>
-                  {panels[key] ?? key}
-                  <Disclosure.Indicator />
-                </Disclosure.Trigger>
-              </Disclosure.Heading>
-              <Disclosure.Content>
-                <Disclosure.Body>
-                  {rows.size
-                    ? [...rows].map(([name, num]) => (
-                        <div className="flex justify-between gap-3" key={name}>
-                          <span className="break-all">
-                            {name.includes('Bandwidth') ? '峰值带宽' : name}
-                          </span>
-                          <strong>{num.toLocaleString()}</strong>
-                        </div>
-                      ))
-                    : '暂无可用数据'}
-                </Disclosure.Body>
-              </Disclosure.Content>
-            </Disclosure>
-          )
-        })}
-    </Card>
-  )
+const labels: Record<string, string> = {
+  l7Flow_request: '请求数',
+  l7Flow_outFlux: '下行流量',
+  l7Flow_inFlux: '上行流量',
+  l7Flow_flux: '总流量',
+  l7Flow_outBandwidth: '下行峰值带宽',
+  l7Flow_inBandwidth: '上行峰值带宽',
+  l7Flow_bandwidth: '峰值总带宽',
+  l7Flow_requestRate: '峰值请求速率',
+  l7Flow_avgResponseTime: '最高平均响应时间',
+  l7Flow_avgFirstByteResponseTime: '最高平均首字节时间',
+  ccAcl_interceptNum: '自定义规则拦截',
+  ccManage_interceptNum: 'CC 防护拦截',
+  ccRate_interceptNum: '频率限制拦截',
+}
+function formatMetric(name: string, value: number) {
+  const units = /flux$/i.test(name)
+    ? ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
+    : /bandwidth$/i.test(name)
+      ? ['bps', 'Kbps', 'Mbps', 'Gbps', 'Tbps']
+      : name.endsWith('Time')
+        ? ['ms']
+        : name.endsWith('Rate')
+          ? ['次/秒']
+          : ['']
+  let i = 0
+  while (value >= 1000 && i < units.length - 1) {
+    value /= 1000
+    i++
+  }
+  return [value.toLocaleString('zh-CN', { maximumFractionDigits: 2 }), units[i]]
+    .filter(Boolean)
+    .join(' ')
+}
+function metricGroups(metrics: Record<string, Record<string, number>>) {
+  return Object.entries(panels).flatMap(([key, title]) => {
+    const items = Object.entries(metrics[key] ?? {}).flatMap(
+      ([name, value]) => {
+        const label = labels[name] ?? (/[一-龥]/.test(name) ? name : null)
+        return label && Number.isFinite(value)
+          ? [{ label, value: formatMetric(name, value), nonzero: value !== 0 }]
+          : []
+      },
+    )
+    return items.length ? [{ title, items }] : []
+  })
 }

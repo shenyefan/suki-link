@@ -45,71 +45,92 @@ export async function cloudflareReport(
     os: 'userAgentOS',
     ...(!slug ? { links: 'clientRequestPath' } : {}),
   }
-  const groups = Object.entries(fields)
-    .map(
-      ([key, field]) =>
-        key +
-        ': httpRequestsAdaptiveGroups(limit: ' +
-        (key === 'links' ? 100 : key === 'series' ? 30 : 10) +
-        ', filter: $filter, orderBy: [count_DESC]) { count dimensions { key: ' +
-        field +
-        ' } }',
-    )
-    .join('\n')
-  const response = await fetch('https://api.cloudflare.com/client/v4/graphql', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: 'Bearer ' + credentials.token,
-    },
-    body: JSON.stringify({
-      query:
-        'query Stats($zone: String!, $filter: ZoneHttpRequestsAdaptiveGroupsFilter_InputObject!) { viewer { zones(filter: {zoneTag: $zone}) { ' +
-        groups +
-        ' } } }',
-      variables: {
-        zone: credentials.zoneId,
-        filter: {
-          datetime_geq: time.start.toISOString(),
-          datetime_leq: time.end.toISOString(),
-          clientRequestHTTPHost: host,
-          requestSource: 'eyeball',
-          ...(slug ? { clientRequestPath: '/' + slug } : {}),
+  const extended = {
+    ...fields,
+    status: 'edgeResponseStatus',
+    method: 'clientRequestHTTPMethod',
+    cache: 'cacheStatus',
+  }
+  async function load(selected: Record<string, string>) {
+    const groups = Object.entries(selected)
+      .map(
+        ([key, field]) =>
+          key +
+          ': httpRequestsAdaptiveGroups(limit: ' +
+          (key === 'series' ? 30 : 100) +
+          ', filter: $filter, orderBy: [count_DESC]) { count dimensions { key: ' +
+          field +
+          ' } }',
+      )
+      .join('\n')
+    const response = await fetch(
+      'https://api.cloudflare.com/client/v4/graphql',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + credentials.token,
         },
-      },
-    }),
-  })
-  if (!response.ok) throw new Error('Cloudflare analytics')
-  const row = z.object({
-    count: z.number(),
-    dimensions: z.object({ key: z.string().nullable() }),
-  })
-  const data = z
-    .object({
-      errors: z.array(z.unknown()).max(0).nullish(),
-      data: z.object({
-        viewer: z.object({
-          zones: z.array(z.record(z.string(), z.array(row))).min(1),
+        body: JSON.stringify({
+          query:
+            'query Stats($zone: String!, $filter: ZoneHttpRequestsAdaptiveGroupsFilter_InputObject!) { viewer { zones(filter: {zoneTag: $zone}) { ' +
+            groups +
+            ' } } }',
+          variables: {
+            zone: credentials.zoneId,
+            filter: {
+              datetime_geq: time.start.toISOString(),
+              datetime_leq: time.end.toISOString(),
+              clientRequestHTTPHost: host,
+              requestSource: 'eyeball',
+              ...(slug ? { clientRequestPath: '/' + slug } : {}),
+            },
+          },
         }),
+      },
+    )
+    if (!response.ok) throw new Error('Cloudflare analytics')
+    const row = z.object({
+      count: z.number(),
+      dimensions: z.object({
+        key: z.union([z.string(), z.number().transform(String)]).nullable(),
       }),
     })
-    .parse(await response.json())
-  const zone = data.data.viewer.zones[0]
-  const groupsByName: Tops = {}
-  for (const key of Object.keys(fields)) {
-    const values = zone?.[key]
-    if (!values) throw new Error('Missing analytics group')
-    groupsByName[key] = values.map((v) => ({
-      key:
-        key === 'links'
-          ? linkKey(v.dimensions.key ?? '')
-          : (v.dimensions.key ?? ''),
-      count: v.count,
-    }))
+    const data = z
+      .object({
+        errors: z.array(z.unknown()).max(0).nullish(),
+        data: z.object({
+          viewer: z.object({
+            zones: z.array(z.record(z.string(), z.array(row))).min(1),
+          }),
+        }),
+      })
+      .parse(await response.json())
+    const zone = data.data.viewer.zones[0]
+    const groupsByName: Tops = {}
+    for (const key of Object.keys(selected)) {
+      const values = zone?.[key]
+      if (!values) {
+        if (key in fields) throw new Error('Missing analytics group')
+        continue
+      }
+      groupsByName[key] = values.map((v) => ({
+        key:
+          key === 'links'
+            ? linkKey(v.dimensions.key ?? '')
+            : (v.dimensions.key ?? ''),
+        count: v.count,
+      }))
+    }
+    const { series, ...top } = groupsByName
+    rankLinks(top)
+    return report(time, series ?? [], top)
   }
-  const { series, ...top } = groupsByName
-  rankLinks(top)
-  return report(time, series ?? [], top)
+  try {
+    return await load(extended)
+  } catch {
+    return load(fields)
+  }
 }
 
 const timing = z.object({
@@ -130,6 +151,24 @@ const timing = z.object({
     )
     .nullable(),
 })
+function summarize(data: unknown) {
+  const metrics: Record<string, number> = {}
+  const rows = timing.safeParse({ Data: data })
+  if (!rows.success) return metrics
+  for (const row of rows.data.Data ?? [])
+    for (const { MetricName: name, Detail } of row.TypeValue ?? []) {
+      if (!Detail.length) continue
+      const peak =
+        /bandwidth|requestRate|avgResponseTime|avgFirstByteResponseTime/i.test(
+          name,
+        )
+      for (const { Value } of Detail)
+        metrics[name] = peak
+          ? Math.max(metrics[name] ?? 0, Value)
+          : (metrics[name] ?? 0) + Value
+    }
+  return metrics
+}
 const rankings = z.object({
   Data: z
     .array(
@@ -196,6 +235,9 @@ export async function edgeReport(
     device: 'ua_device',
     browser: 'ua_browser',
     os: 'ua_os',
+    status: 'statusCode',
+    resource: 'resourceType',
+    province: 'province',
     ...(!slug ? { links: 'url' } : {}),
   }
   const rankingsTask = Promise.allSettled(
@@ -204,6 +246,7 @@ export async function edgeReport(
         await client.request('DescribeTopL7AnalysisData', {
           ...params,
           MetricName: 'l7Flow_request_' + field,
+          Limit: 100,
         }),
       )
       top[key] = (rows.Data ?? [])
@@ -214,10 +257,9 @@ export async function edgeReport(
           })),
         )
         .sort((a, b) => b.count - a.count)
-        .slice(0, key === 'links' ? undefined : 10)
     }),
   )
-  const extra: Record<string, string> = {}
+  const extra: Record<string, Record<string, number>> = {}
   const optional = async (
     key: string,
     action: string,
@@ -233,7 +275,7 @@ export async function edgeReport(
         .parse(await client.request(action, input))
       const raw = response.Result ?? response.Data
       if (!fields) {
-        extra[key] = JSON.stringify(raw ?? null)
+        extra[key] = summarize(raw)
         return
       }
       const obj = z
@@ -244,14 +286,27 @@ export async function edgeReport(
         const value = obj[field]
         if (typeof value === 'number') metrics[label] = value
       }
-      extra[key] = JSON.stringify(metrics)
+      extra[key] = metrics
     } catch {
-      extra[key] = 'null'
+      extra[key] = {}
     }
   }
-  extra.traffic = JSON.stringify(series.Data ?? [])
+  extra.traffic = summarize(series.Data)
   const jobs: Promise<unknown>[] = [
     rankingsTask,
+    optional('performance', 'DescribeTimingL7AnalysisData', {
+      ...params,
+      Interval,
+      MetricNames: [
+        'l7Flow_inFlux',
+        'l7Flow_flux',
+        'l7Flow_inBandwidth',
+        'l7Flow_bandwidth',
+        'l7Flow_requestRate',
+        'l7Flow_avgResponseTime',
+        'l7Flow_avgFirstByteResponseTime',
+      ],
+    }),
     optional('security', 'DescribeWebProtectionData', {
       ...params,
       Interval,
@@ -287,15 +342,14 @@ export async function edgeReport(
           for (const metric of row.TypeValue ?? [])
             for (const p of metric.Detail) requests.set(p.Timestamp, p.Value)
       }
-      extra.functions = JSON.stringify(
-        requests.size
-          ? { 请求数: [...requests.values()].reduce((n, v) => n + v, 0) }
-          : null,
-      )
+      if (requests.size)
+        extra.functions = {
+          请求数: [...requests.values()].reduce((n, v) => n + v, 0),
+        }
     }
     jobs.push(
       edgeFunctions().catch(() => {
-        extra.functions = 'null'
+        extra.functions = {}
       }),
     )
     const pages = (
@@ -324,7 +378,11 @@ export async function edgeReport(
           EndTime: params.EndTime,
           Interval,
         },
-        { CloudFunctions: '云函数请求数' },
+        {
+          CloudFunctions: '云函数请求数',
+          Agent: '智能体请求数',
+          TotalValue: '总请求数',
+        },
       ),
       pages(
         'builds',
@@ -336,7 +394,11 @@ export async function edgeReport(
         'monthly',
         'DescribeHistoryCloudFunctionStats',
         { ZoneId: zone },
-        { TotalInvocation: '本月总调用次数' },
+        {
+          TotalInvocation: '本月总调用次数',
+          SandboxGbSeconds: '沙箱用量（GB·s）',
+          SandboxMonthlyLimit: '沙箱月度限额',
+        },
       ),
     )
   }

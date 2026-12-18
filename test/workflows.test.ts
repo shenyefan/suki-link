@@ -60,10 +60,13 @@ it('queries tied timestamps, round-trips settings and backup, rebuilds KV and ag
       region: 'ap-guangzhou',
     }
     await eo.save({ key: 'teo', value: creds })
-    expect(await eo.read()).toMatchObject({ secretId: '***', secretKey: '***' })
+    expect(await eo.read()).toMatchObject({
+      secretId: 'p********d',
+      secretKey: 'p*********y',
+    })
     await eo.save({
       key: 'teo',
-      value: { ...creds, secretId: '***', secretKey: '***' },
+      value: { ...creds, secretId: 'p********d', secretKey: 'p*********y' },
     })
     expect(await eo.credentials()).toMatchObject({
       secretId: 'private-id',
@@ -74,7 +77,10 @@ it('queries tied timestamps, round-trips settings and backup, rebuilds KV and ag
       value: { ...creds, secretId: '***', secretKey: '' },
     })
     expect(await eo.credentials()).toBeNull()
-    expect(await eo.read()).toMatchObject({ secretId: '***', secretKey: '' })
+    expect(await eo.read()).toMatchObject({
+      secretId: 'p********d',
+      secretKey: '',
+    })
     expect(
       JSON.stringify(database.prepare('select * from setting').all()),
     ).not.toContain('private-')
@@ -119,7 +125,7 @@ it('queries tied timestamps, round-trips settings and backup, rebuilds KV and ag
       value: { zoneId: 'test2', apiToken: '***' },
     })
     expect((await options.credentials())?.token).toBe('hidden-value')
-    expect((await options.read()).apiToken).toBe('***')
+    expect((await options.read()).apiToken).toBe('h**********e')
     expect(JSON.stringify(await options.read())).not.toContain('hidden-value')
     await options.save({
       key: 'cloudflare',
@@ -312,6 +318,7 @@ it('normalizes Cloudflare and TEO series without leaking tokens', async () => {
       ),
     ).rejects.toThrow()
     expect(teo.total).toBe(3)
+    expect(teo.extra.traffic).toEqual({ l7Flow_request: 3 })
     expect(JSON.stringify(teo)).not.toContain('hidden')
   } finally {
     vi.unstubAllGlobals()
@@ -501,8 +508,8 @@ it('resolves Pages by name, splits edge function requests and isolates optional 
       Date.parse(String(call.EndTime)) - Date.parse(String(call.StartTime)),
     ).toBeLessThanOrEqual(7 * 86400000)
   }
-  expect(report.extra.functions).toBe('{"请求数":5}')
-  expect(report.extra.cloud).toBe('{"云函数请求数":12}')
+  expect(report.extra.functions).toEqual({ 请求数: 5 })
+  expect(report.extra.cloud).toEqual({ 云函数请求数: 12, 智能体请求数: 3 })
   const single = await edgeReport(source, time, 'example.org', creds, 'abc')
   expect(single.extra.cloud).toBeUndefined()
   expect(single.extra.functions).toBeUndefined()

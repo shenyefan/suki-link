@@ -25,6 +25,24 @@ export function settings(adapter: Adapter, platform: Platform) {
     const { status, homeUrl } = redirectOptions.parse(await load('redirect'))
     return JSON.stringify({ v: 1, status, ...(homeUrl ? { homeUrl } : {}) })
   }
+  async function masked(value: unknown, id = false) {
+    if (typeof value !== 'string' || !value) return ''
+    try {
+      const chars = Array.from(
+        id && !value.startsWith('enc:')
+          ? value
+          : await symmetricDecrypt({
+              key: platform.secret,
+              data: id ? value.slice(4) : value,
+            }),
+      )
+      return chars.length > 2
+        ? chars[0] + '*'.repeat(chars.length - 2) + chars.at(-1)
+        : '*'.repeat(chars.length)
+    } catch {
+      return '********'
+    }
+  }
   async function credentials() {
     const key = platform.analytics.kind
     if (key === 'database') return null
@@ -92,9 +110,9 @@ export function settings(adapter: Adapter, platform: Platform) {
             : !!(row.zoneId && row.apiToken),
         zoneId: String(row.zoneId ?? ''),
         region: String(row.region ?? ''),
-        secretId: row.secretId ? '***' : '',
-        secretKey: row.secretKey ? '***' : '',
-        apiToken: row.apiToken ? '***' : '',
+        secretId: await masked(row.secretId, true),
+        secretKey: await masked(row.secretKey),
+        apiToken: await masked(row.apiToken),
       }
     },
     save(input: Settings) {
@@ -146,7 +164,13 @@ export function settings(adapter: Adapter, platform: Platform) {
             ? ['secretKey', 'secretId']
             : ['apiToken']) {
             const token = value[field]
-            if (token === '***') value[field] = original[field] ?? null
+            if (
+              token === '***' ||
+              (token &&
+                original[field] &&
+                token === (await masked(original[field], field === 'secretId')))
+            )
+              value[field] = original[field] ?? null
             else if (typeof token === 'string' && token)
               value[field] =
                 (field === 'secretId' ? 'enc:' : '') +

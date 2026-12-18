@@ -32,5 +32,6 @@ export function report(time: Window, points: Point[], top: Tops) {
     totals.set(key, (totals.get(key) ?? 0) + p.count)
   }
   const series = time.keys.map((key) => ({ key, count: totals.get(key) ?? 0 }))
-  return { total: series.reduce((n, p) => n + p.count, 0), series, top }
+  const extra: Record<string, Record<string, number>> = {}
+  return { extra, total: series.reduce((n, p) => n + p.count, 0), series, top }
 }

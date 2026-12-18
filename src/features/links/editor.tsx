@@ -1,3 +1,4 @@
+import { SecretField } from '../secret-field'
 import {
   fromDate,
   getLocalTimeZone,
@@ -82,7 +83,7 @@ export function Editor({
           url: value('url').trim(),
           comment: value('comment').trim() || null,
           password:
-            item?.hasPassword && value('password') === '***'
+            item?.hasPassword && value('password') === item.password
               ? undefined
               : value('password') || null,
           expiresAt: expiry?.toDate(zone) ?? null,
@@ -271,18 +272,12 @@ export function Editor({
             </>
           )}
         </DatePicker>
-        <TextField name="password" defaultValue={item?.password ?? ''}>
-          <Label>访问密码</Label>
-          <Input
-            type="password"
-            autoComplete="new-password"
-            onFocus={(e) => {
-              if (item?.hasPassword && e.target.value === '***')
-                e.target.select()
-            }}
-            placeholder="不设置密码"
-          />
-        </TextField>
+        <SecretField
+          name="password"
+          label="访问密码"
+          mask={item?.password ?? ''}
+          placeholder="不设置密码"
+        />
 
         <div className="options">
           <Toggle name="confirm" label="跳转前确认" on={!!item?.confirm} />
