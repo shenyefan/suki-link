@@ -55,6 +55,9 @@ describe('P0', () => {
       }),
     )
     const kv = bridgeKV(base, secret)
+    vi.spyOn(Response, 'json').mockImplementation(() => {
+      throw Error('unsupported')
+    })
     await expect(bridgeKV(base, secret + 'x').get('l_a')).rejects.toThrow('403')
     await expect(
       kv.batch([
@@ -72,6 +75,9 @@ describe('P0', () => {
     expect(await kv.list('l_')).toEqual({ keys: ['l_a'] })
     await kv.delete('l_a')
     expect(await kv.get('l_a')).toBeNull()
+    vi.restoreAllMocks()
+    vi.stubGlobal('links_kv', undefined)
+    await expect(kv.get('l_a')).rejects.toThrow('503')
   })
   it('starts SUKI ID authorization with S256 and the registered callback', async () => {
     const db = new DatabaseSync(':memory:')

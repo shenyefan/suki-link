@@ -47,33 +47,47 @@ export async function onRequest({
     })
   )
     return new Response(null, { status: 400 })
-  const result: unknown[] = []
-  for (const item of ops) {
-    switch (item.op) {
-      case 'list': {
-        const page = await links_kv.list({
-          limit: 200,
-          prefix: item.prefix,
-          cursor: item.cursor,
-        })
-        result.push({
-          keys: page.keys.map((k) => k.name),
-          ...(page.complete ? {} : { cursor: page.cursor }),
-        })
-        break
+  if (typeof links_kv === 'undefined')
+    return new Response('KV binding unavailable', { status: 503 })
+  try {
+    const result: unknown[] = []
+    for (const item of ops) {
+      switch (item.op) {
+        case 'list': {
+          const page = await links_kv.list({
+            limit: 200,
+            prefix: item.prefix,
+            cursor: item.cursor,
+          })
+          result.push({
+            keys: page.keys.map((k) => k.name),
+            ...(page.complete ? {} : { cursor: page.cursor }),
+          })
+          break
+        }
+        case 'get':
+          result.push(await links_kv.get(item.key))
+          break
+        case 'put':
+          await links_kv.put(item.key, item.value)
+          result.push(null)
+          break
+        case 'delete':
+          await links_kv.delete(item.key)
+          result.push(null)
+          break
       }
-      case 'get':
-        result.push(await links_kv.get(item.key))
-        break
-      case 'put':
-        await links_kv.put(item.key, item.value)
-        result.push(null)
-        break
-      case 'delete':
-        await links_kv.delete(item.key)
-        result.push(null)
-        break
     }
+    return new Response(JSON.stringify(result), {
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+      },
+    })
+  } catch {
+    return new Response('KV operation failed', {
+      status: 502,
+      headers: { 'Cache-Control': 'no-store' },
+    })
   }
-  return Response.json(result, { headers: { 'Cache-Control': 'no-store' } })
 }
