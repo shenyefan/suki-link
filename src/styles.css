@@ -780,19 +780,17 @@
   .report {
     display: grid;
     gap: 18px;
-  }
-  .report {
     grid-template-columns: minmax(0, 1fr);
   }
   .report .card {
     min-width: 0;
     max-height: clamp(18rem, 55dvh, 26rem);
     overflow: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior-y: auto;
   }
   .ranks .card,
   .metric-groups .card {
-    overflow: hidden;
+    overflow: clip;
   }
   .ranks .card__title,
   .metric-groups .card__title {
@@ -804,7 +802,7 @@
     flex-direction: column;
     min-height: 0;
     overflow-y: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior-y: auto;
     scrollbar-width: thin;
     gap: 1rem;
     padding-inline-end: 0.35rem;

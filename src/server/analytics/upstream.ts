@@ -11,6 +11,48 @@ type Credentials = {
   zoneId: string
   region: string
 }
+// EdgeOne province 使用腾讯云区域 ID，见 https://cloud.tencent.com/document/product/228/6316
+const provinces = new Map<number, string>([
+  [22, '北京'],
+  [86, '内蒙古'],
+  [146, '山西'],
+  [1069, '河北'],
+  [1177, '天津'],
+  [119, '宁夏'],
+  [152, '陕西'],
+  [1208, '甘肃'],
+  [1467, '青海'],
+  [1468, '新疆'],
+  [145, '黑龙江'],
+  [1445, '吉林'],
+  [1464, '辽宁'],
+  [2, '福建'],
+  [120, '江苏'],
+  [121, '安徽'],
+  [122, '山东'],
+  [1050, '上海'],
+  [1442, '浙江'],
+  [182, '河南'],
+  [1135, '湖北'],
+  [1465, '江西'],
+  [1466, '湖南'],
+  [118, '贵州'],
+  [153, '云南'],
+  [1051, '重庆'],
+  [1068, '四川'],
+  [1155, '西藏'],
+  [4, '广东'],
+  [173, '广西'],
+  [1441, '海南'],
+  [0, '其他'],
+  [1, '港澳台'],
+  [-1, '境外'],
+])
+function provinceName(code: string) {
+  return /^-?\d+$/.test(code)
+    ? (provinces.get(Number(code)) ?? '未知地区（' + code + '）')
+    : code
+}
 function linkKey(key: string) {
   return (
     (URL.parse(key)?.pathname ?? key)
@@ -252,7 +294,12 @@ export async function edgeReport(
       top[key] = (rows.Data ?? [])
         .flatMap((row) =>
           row.DetailData.map((p) => ({
-            key: key === 'links' ? linkKey(p.Key) : p.Key,
+            key:
+              key === 'links'
+                ? linkKey(p.Key)
+                : key === 'province'
+                  ? provinceName(p.Key)
+                  : p.Key,
             count: p.Value,
           })),
         )

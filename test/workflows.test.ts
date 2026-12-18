@@ -278,26 +278,39 @@ it('normalizes Cloudflare and TEO series without leaking tokens', async () => {
       {
         kind: 'teo',
         client: () => ({
-          request: async (action) =>
-            action === 'DescribeTimingL7AnalysisData'
+          request: async (action, params) =>
+            params.MetricName === 'l7Flow_request_province'
               ? {
                   Data: [
                     {
-                      TypeValue: [
-                        {
-                          MetricName: 'l7Flow_request',
-                          Detail: [
-                            {
-                              Timestamp: time.start.getTime() / 1000,
-                              Value: 3,
-                            },
-                          ],
-                        },
+                      DetailData: [
+                        { Key: '22', Value: 2 },
+                        { Key: '4', Value: 1 },
+                        { Key: '-1', Value: 1 },
+                        { Key: '9999', Value: 1 },
                       ],
                     },
                   ],
                 }
-              : { Data: [] },
+              : action === 'DescribeTimingL7AnalysisData'
+                ? {
+                    Data: [
+                      {
+                        TypeValue: [
+                          {
+                            MetricName: 'l7Flow_request',
+                            Detail: [
+                              {
+                                Timestamp: time.start.getTime() / 1000,
+                                Value: 3,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  }
+                : { Data: [] },
         }),
       },
       time,
@@ -318,6 +331,12 @@ it('normalizes Cloudflare and TEO series without leaking tokens', async () => {
       ),
     ).rejects.toThrow()
     expect(teo.total).toBe(3)
+    expect(teo.top.province?.map((p) => p.key)).toEqual([
+      '北京',
+      '广东',
+      '境外',
+      '未知地区（9999）',
+    ])
     expect(teo.extra.traffic).toEqual({ l7Flow_request: 3 })
     expect(JSON.stringify(teo)).not.toContain('hidden')
   } finally {

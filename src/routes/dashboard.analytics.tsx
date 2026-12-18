@@ -1,13 +1,12 @@
 import { Blank } from '#/features/empty'
 
-import { CircleAlert, ChartNoAxesCombined, ArrowRight } from 'lucide-react'
+import { CircleAlert, ChartNoAxesCombined, ArrowRight, X } from 'lucide-react'
 import { createFileRoute } from '@tanstack/react-router'
 import {
   Button,
   Card,
   Skeleton,
   Tabs,
-  Chip,
   ProgressBar,
   Tooltip,
 } from '@heroui/react'
@@ -83,16 +82,21 @@ function Analytics() {
         </Tabs>
       </div>
       {slug && (
-        <div className="actions mb-5">
-          <Chip className="max-w-full truncate" variant="soft">
-            /{slug}
-          </Chip>
+        <div className="applied">
+          <span
+            className="min-w-0 truncate px-3 py-2 text-sm font-medium"
+            title={'/' + slug}
+          >
+            链接 “/{slug}”
+          </span>
           <Button
             size="sm"
+            isIconOnly
+            aria-label="清除筛选"
             variant="ghost"
             onPress={() => void navigate({ search: { slug: undefined } })}
           >
-            查看全部统计
+            <X />
           </Button>
         </div>
       )}
@@ -197,23 +201,6 @@ function Analytics() {
               <span>{ok.series.at(-1)?.key.replace('T', ' ')}</span>
             </Card.Footer>
           </Card>
-          {available.length > 0 && (
-            <section className="metric-groups" aria-label="平台指标">
-              {available.map(({ title, items }) => (
-                <Card key={title}>
-                  <Card.Title>{title}</Card.Title>
-                  <Card.Content className="metric-list">
-                    {items.map(({ label, value }) => (
-                      <div key={label} className="metric-row">
-                        <span>{label}</span>
-                        <strong>{value}</strong>
-                      </div>
-                    ))}
-                  </Card.Content>
-                </Card>
-              ))}
-            </section>
-          )}
           <div className="ranks">
             {Object.keys(titles).map((key) => {
               const items = ok.top[key]
@@ -255,6 +242,23 @@ function Analytics() {
               )
             })}
           </div>
+          {available.length > 0 && (
+            <section className="metric-groups" aria-label="平台指标">
+              {available.map(({ title, items }) => (
+                <Card key={title}>
+                  <Card.Title>{title}</Card.Title>
+                  <Card.Content className="metric-list">
+                    {items.map(({ label, value }) => (
+                      <div key={label} className="metric-row">
+                        <span>{label}</span>
+                        <strong>{value}</strong>
+                      </div>
+                    ))}
+                  </Card.Content>
+                </Card>
+              ))}
+            </section>
+          )}
         </div>
       )}
     </>
