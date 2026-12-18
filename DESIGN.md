@@ -233,8 +233,8 @@ Base unit 4px; tokens `{spacing.xxs}` 4 → `{spacing.section}` 128. Card interi
 │ ◼ SUKI Link    │ ▣  链接 / 全部                                       │  top bar 56px: trigger + breadcrumb
 │ ┌────────────┐ ├─────────────────────────────────────────────────────┤  1px hairline
 │ │ 搜索    ⌘K │ │  LINKS                                              │  eyebrow
-│ └────────────┘ │  链接                              [搜索] [新建]    │  page header: heading-lg + actions
-│                │  Search · Sort                                      │
+│ └────────────┘ │  链接                              [排序] [新建]    │  page header: heading-lg + actions
+│                │  Active filter                                      │
 │ ▸ 链接         │  Adaptive link card grid                             │
 │   统计         │  Each card shows the short URL and destination       │
 │   设置         │  Load more on scroll                                 │
@@ -247,14 +247,14 @@ Base unit 4px; tokens `{spacing.xxs}` 4 → `{spacing.section}` 128. Card interi
 ```
 
 - **Sidebar** (240px expanded, 56px icon rail collapsed): `{colors.canvas}` with a 1px right hairline. From top to bottom:
-  - Brand row (56px, aligned with the top bar): logo mark (`public/favicon.svg`, 24px, `{rounded.sm}`) + wordmark `SUKI Link` in `{typography.label-sm}`; the deployment host below it in `{typography.body-sm}` mono `{colors.mute}`.
+  - Brand row (56px, aligned with the top bar): logo mark (`public/favicon.svg`, 24px, `{rounded.sm}`) + wordmark `SUKI Link`. Omit the deployment host.
   - `command-trigger` as a full-width search field.
   - Nav: 链接 (`Link2`), 统计 (`ChartLine`), 设置 (`Settings`) — see Components → Sidebar nav.
   - Footer: `user-block` (avatar, name, email) opening a menu with the theme switch and 退出登录.
 - **Collapse**: the top-bar trigger and `⌘B` toggle between expanded and icon rail; the state persists in the sidebar preference cookie. In the rail only icons remain, each with a right-side tooltip; the brand row shows the logo mark only.
 - **Top bar** (56px, sticky, `{colors.canvas}`, bottom hairline): sidebar trigger `button-icon`, a vertical 1 × 16px hairline, then the breadcrumb (`{typography.body-md}`, current page `{colors.ink}`, ancestors `{colors.body}`, separators `/` in `{colors.hairline-strong}`). Gains `{shadow.whisper}` once the main area scrolls.
 - **Main area**: `{colors.canvas}`, content column max 1200px centered, padding-top `{spacing.xl}`. Each page starts with a page header: `{typography.mono-eyebrow}` + `{typography.heading-lg}` on the left, the page's actions on the right (one `button-primary` at most).
-- **Settings archetype**: inside the main area, a secondary section nav (200px, sticky, same item style as the sidebar nav) on the left and setting cards stacked with `{spacing.lg}` gaps on the right. Sections: 跳转、链接、统计、边缘数据 (the 统计 card shows only the current platform's credentials: TEO on EdgeOne, Zone ID + API Token on Cloudflare; hidden on Vercel / Node). ≤ 1023px the section nav becomes a horizontal `segmented` row above the cards.
+- **Settings archetype**: inside the main area, a secondary section nav (200px, sticky, same item style as the sidebar nav) on the left and setting cards stacked with `{spacing.lg}` gaps on the right. Sections: 跳转、链接、统计、边缘数据、导入导出 (the 统计 card shows only the current platform's credentials: TEO on EdgeOne, Zone ID + API Token on Cloudflare; hidden on Vercel / Node). ≤ 1023px the section nav becomes a horizontal `segmented` row above the cards.
 - **Analytics archetype**: toolbar row (time-range `segmented` 24 小时 / 7 天 / 30 天, slug filter) right-aligned in the page header; a stat-tile row (访问总数, 环比); full-width time-series card; `geo-map` card; 2-up grid of top-list cards (来源、设备、浏览器、系统, and 链接 in the site-wide view). On EdgeOne an extra section follows with the TEO panels (流量与带宽、安全拦截、云函数、Pages 构建). Grids reflow 4 → 2 → 1. The page is identical across the three data sources; a source badge (TEO / Cloudflare / 数据库) sits next to the page title.
 
 ### Breakpoints
@@ -322,7 +322,7 @@ Use HeroUI v3 components and style their slots to these specs.
 
 **`user-block`** — 48px row: 28px avatar (`{rounded.full}`, hairline ring), name `{typography.label-sm}` `{colors.ink}` and email `{typography.body-sm}` `{colors.mute}` (single-line ellipsis), `ChevronsUpDown` icon. Opens a `dropdown-menu` above it: theme `segmented`, 退出登录. Collapsed: avatar only.
 
-**`command-trigger`** — full-width 32px field-like button: `{colors.canvas-elevated}`, hairline, `{rounded.sm}`, search icon, 搜索 in `{colors.faint}`, and a `⌘K` keyboard hint on the right (`{rounded.xs}`, `{typography.body-sm}` mono, hairline border). Collapsed: search `button-icon`. Opens the command menu: jump to a link by slug, create link, go to page, toggle theme.
+**`command-trigger`** — full-width 32px field-like button: `{colors.canvas-elevated}`, hairline, `{rounded.sm}`, search icon, 搜索 in `{colors.faint}`, and a `⌘K` keyboard hint on the right (`{rounded.xs}`, `{typography.body-sm}` mono, hairline border). Collapsed: search `button-icon`. Opens the command menu: search pages and links by slug, destination or comment. Select a result to edit it, or to filter the analytics view. Use the full-results action to filter the grid. Do not duplicate the search field on the page.
 
 ### Top bar
 
@@ -377,7 +377,7 @@ Small console size: 32px height, `0 10px`. Hover darkens fills (primary → `{co
 }
 ```
 
-**`link-card`** — Use the existing card surface, hairline, 12px radius and 24px padding. Lead with the short URL in mono, attribute icons and expiry status. Show the optional comment and destination below. Truncate long URLs with an accessible full value. Allow actions to wrap. Skeletons and paginated results share the grid.
+**`link-card`** — Use the existing card surface, hairline, 12px radius and 24px padding. Lead with the short URL in mono, attribute icons and expiry status. Show the optional comment and destination below. Truncate long URLs with an accessible full value. Allow actions to wrap. Skeletons and paginated results share the grid. Keep copy, QR and edit on the card. The overflow menu only opens the destination or deletes the link. Place sorting beside creation and move backup actions to Settings.
 
 Use a stretched, keyboard-focusable link to open analytics filtered by slug. Keep copy, open destination, QR and the edit/delete menu as sibling controls above that hit area. Confirm deletion in a Modal. Check focus return, sidebar toggles, zoom and split views without horizontal overflow.
 

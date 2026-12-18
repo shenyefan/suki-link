@@ -49,10 +49,32 @@ it('queries tied timestamps, round-trips settings and backup, rebuilds KV and ag
     const adapter = await getAdapter({ database, plugins: [schemaPlugin()] })
     const store = linkStore(adapter, kv)
     const options = settings(adapter, platform)
+    expect(await options.edgeStatus()).toMatchObject({
+      provider: 'Cloudflare KV',
+      readable: true,
+    })
+    expect(
+      await settings(adapter, { ...platform, kv: null }).edgeStatus(),
+    ).toBeNull()
+    expect(
+      await settings(adapter, {
+        ...platform,
+        kv: {
+          ...kv,
+          get: async () => {
+            throw new Error('offline')
+          },
+        },
+      }).edgeStatus(),
+    ).toMatchObject({ readable: false })
     await options.save({
       key: 'redirect',
       value: { status: 307, homeUrl: target },
     })
+    expect(await options.edgeStatus()).toMatchObject({ readable: true })
+    map.set('c_site', '{}')
+    expect(await options.edgeStatus()).toMatchObject({ readable: true })
+    map.set('c_site', await options.site())
     expect(JSON.parse(map.get('c_site') ?? 'null')).toEqual({
       v: 1,
       status: 307,

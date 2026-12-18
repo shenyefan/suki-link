@@ -1,12 +1,12 @@
+import { I18nProvider, Toast } from '@heroui/react'
+import { MotionConfig } from 'motion/react'
 import type { QueryClient } from '@tanstack/react-query'
 import {
   HeadContent,
+  ScriptOnce,
   Scripts,
   createRootRouteWithContext,
 } from '@tanstack/react-router'
-import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
-import { TanStackDevtools } from '@tanstack/react-devtools'
-
 import appCss from '../styles.css?url'
 
 export const Route = createRootRouteWithContext<{
@@ -26,6 +26,7 @@ export const Route = createRootRouteWithContext<{
       },
     ],
     links: [
+      { rel: 'icon', href: '/favicon.svg' },
       {
         rel: 'stylesheet',
         href: appCss,
@@ -37,23 +38,20 @@ export const Route = createRootRouteWithContext<{
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" suppressHydrationWarning>
       <head>
+        <ScriptOnce
+          children={`try{const mode=localStorage.getItem("theme");document.documentElement.dataset.theme=(!mode||mode==="system")?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):mode}catch{}`}
+        />
         <HeadContent />
       </head>
       <body>
-        {children}
-        <TanStackDevtools
-          config={{
-            position: 'bottom-right',
-          }}
-          plugins={[
-            {
-              name: 'Tanstack Router',
-              render: <TanStackRouterDevtoolsPanel />,
-            },
-          ]}
-        />
+        <I18nProvider locale="zh-CN">
+          <MotionConfig reducedMotion="user">
+            {children}
+            <Toast.Provider />
+          </MotionConfig>
+        </I18nProvider>
         <Scripts />
       </body>
     </html>

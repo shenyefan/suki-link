@@ -1,5 +1,6 @@
+import { PublicStage } from '#/features/visitor/stage'
 import { createFileRoute } from '@tanstack/react-router'
-import { Button, Card } from '@heroui/react'
+import { Button, Card, Form } from '@heroui/react'
 import { getTarget } from '#/features/visitor/visitor.functions'
 import { confirmation } from '#/server/visitor'
 import { slugInput } from '#/features/links/link-input'
@@ -44,7 +45,7 @@ export const Route = createFileRoute('/confirm')({
 function Confirm() {
   const url = Route.useLoaderData()
   return (
-    <main>
+    <PublicStage caption="REDIRECT">
       <Card>
         <Card.Header>
           <Card.Title>{url ? '确认访问' : '链接不可用'}</Card.Title>
@@ -52,12 +53,12 @@ function Confirm() {
         {url && (
           <Card.Content>
             <p className="max-w-md break-all">{url}</p>
-            <form method="post">
+            <Form method="post">
               <Button type="submit">继续访问</Button>
-            </form>
+            </Form>
           </Card.Content>
         )}
       </Card>
-    </main>
+    </PublicStage>
   )
 }

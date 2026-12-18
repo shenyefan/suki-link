@@ -40,7 +40,7 @@
 
 ## 本地开发
 
-P0 已接入平台层、SUKI ID 登录和后台守卫。公开跳转、密码与确认页已接入。链接管理、备份、统计和设置已实现服务端函数，后台页面将在 P2 接入。真实 SUKI ID 登录和各平台线上读写仍待验收。
+P0 已接入平台层、SUKI ID 登录和后台守卫。公开跳转、密码与确认页、链接管理、备份、统计和设置已接入。链接卡片按容器可用宽度自动换列。真实 SUKI ID 登录和各平台线上读写仍待验收。
 
 运行 `pnpm build:cloudflare` 后执行 `pnpm smoke:cloudflare`，可在隔离的本地 D1 和 KV 上验证跳转、后台守卫和测试管理员读取链接。Vercel 和 EdgeOne 构建后分别执行 `node scripts/smoke-platform.mjs vercel` 和 `node scripts/smoke-platform.mjs edgeone`。本地模拟不覆盖线上中间件优先级和真实凭据。
 

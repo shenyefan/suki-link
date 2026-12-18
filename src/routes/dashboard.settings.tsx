@@ -1,0 +1,414 @@
+import { Backup } from '#/features/links/backup'
+import { Blank } from '#/features/empty'
+import {
+  CircleAlert,
+  Database,
+  RefreshCw,
+  HardDriveDownload,
+} from 'lucide-react'
+import { writeError } from '#/features/write-error'
+import { createFileRoute } from '@tanstack/react-router'
+import {
+  Button,
+  Card,
+  Form,
+  Input,
+  Label,
+  TextField,
+  Skeleton,
+  toast,
+  Select,
+  ListBox,
+  NumberField,
+  Link,
+  Description,
+} from '@heroui/react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import {
+  readSettings,
+  checkEdge,
+  saveSettings,
+} from '#/features/settings/settings.functions'
+import { settingsInput } from '#/features/settings/input'
+import { rebuildKV } from '#/features/links/backup.functions'
+
+export const Route = createFileRoute('/dashboard/settings')({
+  component: Settings,
+})
+function Settings() {
+  const query = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => readSettings(),
+  })
+  const [feedback, setFeedback] = useState({ key: '', message: '' })
+  const [busy, setBusy] = useState('')
+  const data = query.data
+  const client = useQueryClient()
+  const probe = useQuery({
+    queryKey: ['edge-status'],
+    queryFn: () => checkEdge(),
+    enabled: !!data?.kv,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+  const status = probe.data
+  if (!data)
+    return query.isPending ? (
+      <>
+        <div className="page-title">
+          <div>
+            <small>SETTINGS</small>
+            <h1>设置</h1>
+          </div>
+        </div>
+        <div className="settings-layout" aria-label="加载设置">
+          <nav>
+            {[1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-8 w-20 rounded-md" />
+            ))}
+          </nav>
+          <div className="settings">
+            {[1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-56 rounded-xl" />
+            ))}
+          </div>
+        </div>
+      </>
+    ) : (
+      <Blank
+        icon={CircleAlert}
+        title="设置读取失败"
+        action={<Button onPress={() => void query.refetch()}>重试</Button>}
+      >
+        请检查网络后重新加载。
+      </Blank>
+    )
+  async function rebuild() {
+    setBusy('kv')
+    let total = 0
+    setFeedback({ key: 'kv', message: '正在写入站点配置…' })
+    try {
+      let stage: 'write' | 'clean' = 'write',
+        cursor: string | undefined
+      for (;;) {
+        const result: Awaited<ReturnType<typeof rebuildKV>> = await rebuildKV({
+          data: { stage, cursor },
+        })
+        if (!result.stage) throw new Error()
+        if (stage === 'write') total += result.processed
+        setFeedback({
+          key: 'kv',
+          message:
+            '已写入 ' +
+            total +
+            ' 条链接' +
+            (result.stage === 'clean' ? '，正在清理旧数据…' : ''),
+        })
+        if (result.stage === 'done') break
+        stage = result.stage === 'write' ? 'write' : 'clean'
+        cursor = result.cursor
+      }
+      setFeedback({
+        key: 'kv',
+        message: '重建完成，共写入 ' + total + ' 条链接',
+      })
+    } catch {
+      setFeedback({ key: 'kv', message: '同步失败，请重试' })
+    } finally {
+      setBusy('')
+      void probe.refetch()
+    }
+  }
+  function group(key: string, title: string, fields: React.ReactNode) {
+    return (
+      <Card id={key}>
+        <Card.Title>{title}</Card.Title>
+        <Description>
+          {key === 'redirect'
+            ? '主页地址留空时展示默认首页。'
+            : key === 'link'
+              ? '保留词会阻止创建同名短链。'
+              : '统计凭据加密存储，留空可保留原密钥。'}
+        </Description>
+        <Form
+          className="grid gap-4"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            const value = (name: string) => String(form.get(name) ?? '').trim()
+            const input = settingsInput.safeParse({
+              key,
+              value:
+                key === 'redirect'
+                  ? {
+                      status: Number(value('status')),
+                      homeUrl: value('homeUrl') || null,
+                    }
+                  : key === 'link'
+                    ? {
+                        slugLength: Number(value('slugLength')),
+                        passwordTtl: Number(value('passwordTtl')),
+                        reservedSlugs: value('reservedSlugs')
+                          .split(/[，,\s]+/)
+                          .filter(Boolean),
+                      }
+                    : {
+                        ...Object.fromEntries(form),
+                        zoneId: value('zoneId') || null,
+                        functionName: value('functionName') || null,
+                      },
+            })
+            if (!input.success) {
+              setFeedback({ key, message: '请检查输入格式和范围' })
+              return
+            }
+            setBusy(key)
+            try {
+              const result = await saveSettings({ data: input.data })
+              setFeedback({
+                key,
+                message: result.error ? writeError(result.error) : '已保存',
+              })
+              if (!result.error) {
+                await query.refetch()
+              }
+            } catch {
+              setFeedback({ key, message: '保存失败' })
+            } finally {
+              setBusy('')
+            }
+          }}
+        >
+          {fields}
+          <Card.Footer className="justify-between">
+            <span role="status">
+              {feedback.key === key ? feedback.message : ''}
+            </span>
+            <Button type="submit" isDisabled={!!busy} isPending={busy === key}>
+              保存
+            </Button>
+          </Card.Footer>
+        </Form>
+      </Card>
+    )
+  }
+  function field(
+    name: string,
+    label: string,
+    value?: string | number,
+    secret = false,
+  ) {
+    if (typeof value === 'number') {
+      const ttl = name === 'passwordTtl'
+      return (
+        <NumberField
+          name={name}
+          minValue={ttl ? 60 : 4}
+          maxValue={ttl ? 2592000 : 32}
+          defaultValue={value}
+          formatOptions={{ useGrouping: false }}
+          isRequired
+        >
+          <Label>{label}</Label>
+          <NumberField.Group>
+            <NumberField.DecrementButton />
+            <NumberField.Input />
+            <NumberField.IncrementButton />
+          </NumberField.Group>
+        </NumberField>
+      )
+    }
+    return (
+      <TextField name={name} defaultValue={String(value ?? '')}>
+        <Label>{label}</Label>
+        <Input
+          autoComplete="off"
+          type={secret ? 'password' : 'text'}
+          placeholder={secret && data?.configured ? '已设置，留空保留' : ''}
+        />
+      </TextField>
+    )
+  }
+  return (
+    <>
+      <div className="page-title">
+        <div>
+          <small>SETTINGS</small>
+          <h1>设置</h1>
+        </div>
+      </div>
+      <div className="settings-layout">
+        <nav aria-label="设置分区">
+          <Link href="#redirect">跳转设置</Link>
+          <Link href="#link">链接规则</Link>
+          {data.analytics !== 'database' && (
+            <Link href={'#' + data.analytics}>统计凭据</Link>
+          )}
+          {data.kv && <Link href="#edge-data">边缘数据</Link>}
+          <Link href="#backup">导入导出</Link>
+        </nav>
+        <div className="settings">
+          {group(
+            'redirect',
+            '跳转',
+            <>
+              <Select
+                name="status"
+                defaultValue={String(data.redirect.status)}
+                isRequired
+              >
+                <Label>跳转状态码</Label>
+                <Select.Trigger>
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    {[
+                      '301 永久跳转',
+                      '302 临时跳转',
+                      '307 临时跳转，保留请求方法',
+                      '308 永久跳转，保留请求方法',
+                    ].map((label) => (
+                      <ListBox.Item
+                        key={label}
+                        id={label.slice(0, 3)}
+                        textValue={label}
+                      >
+                        {label}
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+              {field('homeUrl', '主页地址', data.redirect.homeUrl ?? '')}
+            </>,
+          )}
+          {group(
+            'link',
+            '链接',
+            <>
+              {field('slugLength', '随机长度（4–32）', data.link.slugLength)}
+              {field(
+                'reservedSlugs',
+                '保留词（逗号分隔）',
+                data.link.reservedSlugs.join(', '),
+              )}
+              {field('passwordTtl', '密码有效期（秒）', data.link.passwordTtl)}
+            </>,
+          )}
+          {data.analytics === 'cloudflare' &&
+            group(
+              'cloudflare',
+              'Cloudflare 统计',
+              <>
+                {field('zoneId', 'Zone ID', data.zoneId)}
+                {field('apiToken', 'API Token', '', true)}
+              </>,
+            )}
+          {data.analytics === 'teo' &&
+            group(
+              'teo',
+              'EdgeOne 统计',
+              <>
+                {field('secretId', 'Secret ID', data.secretId)}
+                {field('secretKey', 'Secret Key', '', true)}
+                {field('region', '地域', data.region || 'ap-guangzhou')}
+                {field('zoneId', 'Zone ID', data.zoneId)}
+                {field('functionName', '云函数名称', data.functionName)}
+              </>,
+            )}
+          {data.kv && (
+            <Card id="edge-data">
+              <div className="section-title">
+                <Card.Title>
+                  <Database />
+                  边缘数据
+                </Card.Title>
+              </div>
+              <Card.Description>
+                重建会同步站点配置和全部短链，并清理失效的边缘记录。
+              </Card.Description>
+              <div className="edge-info">
+                {probe.isFetching ? (
+                  [1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-14 rounded-lg" />
+                  ))
+                ) : (
+                  <>
+                    <div>
+                      <small>存储服务</small>
+                      <strong>{status?.provider ?? '—'}</strong>
+                    </div>
+                    <div>
+                      <small>KV 读取</small>
+                      <strong>
+                        {!status || probe.isError
+                          ? '未确认'
+                          : status.readable
+                            ? '正常'
+                            : '失败'}
+                      </strong>
+                    </div>
+                    <div>
+                      <small>上次检测</small>
+                      <strong>
+                        {status
+                          ? new Date(status.checkedAt).toLocaleTimeString(
+                              'zh-CN',
+                            )
+                          : '—'}
+                      </strong>
+                    </div>
+                  </>
+                )}{' '}
+              </div>
+
+              <Card.Footer className="justify-between">
+                <span role="status">
+                  {feedback.key === 'kv' ? feedback.message : ''}
+                </span>
+                <div className="actions">
+                  <Button
+                    variant="ghost"
+                    isDisabled={!!busy || probe.isFetching}
+                    onPress={() => void probe.refetch()}
+                  >
+                    <RefreshCw />
+                    重新检测
+                  </Button>
+                  <Button
+                    variant="outline"
+                    isPending={busy === 'kv'}
+                    isDisabled={!!busy}
+                    onPress={() => void rebuild()}
+                  >
+                    重建边缘数据
+                  </Button>
+                </div>
+              </Card.Footer>
+            </Card>
+          )}
+          <Card id="backup">
+            <Card.Title>
+              <HardDriveDownload />
+              导入导出
+            </Card.Title>
+            <Card.Description>
+              使用 JSON
+              文件备份或恢复链接。导入时会跳过已有短码。备份包含密码摘要，请妥善保管。
+            </Card.Description>
+            <Backup
+              refresh={(message) => {
+                if (message) toast(message)
+                void client.invalidateQueries({ queryKey: ['links'] })
+              }}
+            />
+          </Card>
+        </div>
+      </div>
+    </>
+  )
+}

@@ -50,6 +50,23 @@ export function settings(adapter: Adapter, platform: Platform) {
   return {
     site,
     credentials,
+    async edgeStatus() {
+      if (!platform.kv) return null
+      const provider =
+        platform.analytics.kind === 'teo'
+          ? 'EdgeOne KV'
+          : platform.analytics.kind === 'cloudflare'
+            ? 'Cloudflare KV'
+            : 'Upstash Redis'
+      let readable = true
+      try {
+        // 保留路径不会分配给用户。键不存在也代表读取请求已成功。
+        await platform.kv.get('l_dashboard')
+      } catch {
+        readable = false
+      }
+      return { provider, readable, checkedAt: Date.now() }
+    },
     async read() {
       const keys = await credentials()
       return {

@@ -1,5 +1,14 @@
+import { PublicStage } from '#/features/visitor/stage'
 import { createFileRoute } from '@tanstack/react-router'
-import { Button, Card, TextField, Label, Input } from '@heroui/react'
+import {
+  Button,
+  Card,
+  Form,
+  ErrorMessage,
+  TextField,
+  Label,
+  Input,
+} from '@heroui/react'
 import { useState } from 'react'
 import { verifyLink } from '#/features/visitor/visitor.functions'
 import { slugInput } from '#/features/links/link-input'
@@ -20,13 +29,13 @@ function Password() {
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   return (
-    <main>
+    <PublicStage caption="PROTECTED">
       <Card>
         <Card.Header>
           <Card.Title>{slug}</Card.Title>
         </Card.Header>
         <Card.Content>
-          <form
+          <Form
             className="grid gap-4"
             onSubmit={async (e) => {
               e.preventDefault()
@@ -51,13 +60,15 @@ function Password() {
               <Label>访问密码</Label>
               <Input type="password" autoComplete="current-password" />
             </TextField>
-            {failed && <p role="alert">密码不正确或链接已失效</p>}
+            {failed && (
+              <ErrorMessage role="alert">密码不正确或链接已失效</ErrorMessage>
+            )}
             <Button type="submit" isPending={busy}>
               验证
             </Button>
-          </form>
+          </Form>
         </Card.Content>
       </Card>
-    </main>
+    </PublicStage>
   )
 }

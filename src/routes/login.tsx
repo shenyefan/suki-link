@@ -1,5 +1,6 @@
+import { PublicStage } from '#/features/visitor/stage'
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { Button, Card } from '@heroui/react'
+import { Button, Card, ErrorMessage } from '@heroui/react'
 import { useState } from 'react'
 import { authClient } from '#/lib/auth-client'
 import { returnPath, sessionQuery } from '#/lib/session'
@@ -36,13 +37,17 @@ function Login() {
     }
   }
   return (
-    <main>
+    <PublicStage caption="SIGN IN">
       <Card>
         <Card.Header>
           <Card.Title>SUKI Link</Card.Title>
         </Card.Header>
         <Card.Content>
-          {failed && <p role="alert">登录失败，请确认账户有管理权限。</p>}
+          {failed && (
+            <ErrorMessage role="alert">
+              登录失败，请确认账户有管理权限。
+            </ErrorMessage>
+          )}
         </Card.Content>
         <Card.Footer>
           <Button isPending={busy} onPress={login}>
@@ -50,6 +55,6 @@ function Login() {
           </Button>
         </Card.Footer>
       </Card>
-    </main>
+    </PublicStage>
   )
 }

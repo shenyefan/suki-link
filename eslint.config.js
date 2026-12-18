@@ -25,6 +25,7 @@ export default [
       'dist',
       '.claude',
       '.wrangler',
+      '.data',
       '.nitro',
       '.tanstack',
       'edge-functions',
