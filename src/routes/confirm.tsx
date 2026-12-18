@@ -48,10 +48,9 @@ function Confirm() {
   return (
     <PublicStage caption="REDIRECT">
       <h1>确认访问</h1>
-      <p>即将前往外部网站，请核对目标地址。</p>
-      <div className="stage-target" dir="ltr">
+      <p className="stage-target" dir="ltr">
         {url}
-      </div>
+      </p>
       <Form method="post" className="stage-form">
         <Button type="submit">继续访问</Button>
       </Form>

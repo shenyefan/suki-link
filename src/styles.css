@@ -751,17 +751,9 @@
     width: 100%;
   }
   .stage-target {
-    width: 100%;
-    min-width: 0;
-    max-height: 28dvh;
-    overflow: auto;
+    max-width: 100%;
     overflow-wrap: anywhere;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    border-radius: 14px;
-    padding: 14px 18px;
-    font: 14px/1.65 var(--font-mono);
-    text-align: left;
+    text-align: center;
     unicode-bidi: isolate;
   }
   .stage-form .input {

@@ -99,14 +99,19 @@ try {
     )
     if (typeof expected === 'number') assert.equal(response.status, expected)
     else assert.equal(response.headers.get('location'), expected)
-    if (path.startsWith('/confirm?')) assert.ok(body.includes(target))
+    if (path.startsWith('/confirm?')) {
+      assert.ok(body.includes(target))
+      assert.match(body, /<\/h1><p class="stage-target" dir="ltr">/)
+    }
   }
   for (const slug of ['null', '123456789012345678901', '1e5']) {
     const page = await worker.fetch('/password?slug=' + slug + '&q=', {
       redirect: 'manual',
     })
     assert.equal(page.status, 200, page.headers.get('location') ?? slug)
-    assert.ok((await page.text()).includes('>' + slug + '<'))
+    const html = await page.text()
+    assert.match(html, /<\/h1><p class="stage-target" dir="ltr">/)
+    assert.ok(html.includes('>' + slug + '<'))
   }
   const adminPage = await worker.fetch('/dashboard', {
     headers: { cookie },

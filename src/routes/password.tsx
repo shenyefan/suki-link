@@ -23,10 +23,9 @@ function Password() {
   return (
     <PublicStage caption="PROTECTED">
       <h1>输入访问密码</h1>
-      <p>此链接受密码保护</p>
-      <div className="stage-target" dir="ltr">
+      <p className="stage-target" dir="ltr">
         /{slug}
-      </div>
+      </p>
       <Form
         className="stage-form"
         validationBehavior="aria"
