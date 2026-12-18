@@ -1085,3 +1085,28 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+/* Safari 工具栏和键盘会改变可视高度。遮罩覆盖最大视口，内容独立适配当前视口。 */
+@media (max-width: 800px), (pointer: coarse) {
+  .modal__backdrop,
+  .drawer__backdrop {
+    height: 100vh;
+    height: 100lvh;
+    align-items: flex-start;
+  }
+  .modal__backdrop .modal__container {
+    height: min(100dvh, var(--visual-viewport-height, 100dvh));
+  }
+  .modal__container .modal__dialog {
+    max-height: 100%;
+  }
+  .drawer__content.mobile-side {
+    height: 100dvh;
+  }
+  .mobile-side .side-body {
+    height: 100%;
+  }
+  .mobile-side .drawer__close-trigger {
+    z-index: 1;
+  }
+}
