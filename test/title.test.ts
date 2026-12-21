@@ -56,7 +56,7 @@ it('遮蔽页复用目标标题，转义 HTML，且不向抓取请求透传访�
   expect(fetch.mock.calls[0]?.[0].href).toBe(url)
 })
 
-it('抓取失败时遮蔽页使用目标域名', async () => {
+it('抓取失败时遮蔽页显示 SUKI Link', async () => {
   vi.mocked(titleFetch).mockRejectedValueOnce(new Error('offline'))
   const response = await resolveRequest(
     new Request('https://s.example.org/abc'),
@@ -73,5 +73,5 @@ it('抓取失败时遮蔽页使用目标域名', async () => {
     undefined,
     cloakingTitle,
   )
-  expect(await response?.text()).toContain('<title>example.net</title>')
+  expect(await response?.text()).toContain('<title>SUKI Link</title>')
 })

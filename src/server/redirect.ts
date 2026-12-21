@@ -232,7 +232,7 @@ export async function resolveRedirect(
       !request.headers.has('x-suki-title-fetch')
         ? await getTitle?.(record.url)
         : null
-    const html = `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title || url.hostname)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><iframe style="position:fixed;inset:0;width:100%;height:100%;border:0" src="${escapeHtml(target)}"></iframe>`
+    const html = `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title || 'SUKI Link')}</title><meta name="viewport" content="width=device-width,initial-scale=1"><iframe style="position:fixed;inset:0;width:100%;height:100%;border:0" src="${escapeHtml(target)}"></iframe>`
     return new Response(request.method === 'HEAD' ? null : html, {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
