@@ -79,7 +79,14 @@ function Settings() {
       <Blank
         icon={CircleAlert}
         title="设置读取失败"
-        action={<Button onPress={() => void query.refetch()}>重试</Button>}
+        action={
+          <Button
+            isPending={query.isFetching}
+            onPress={() => void query.refetch({ cancelRefetch: false })}
+          >
+            {query.isFetching ? '加载中…' : '重试'}
+          </Button>
+        }
       >
         请检查网络后重新加载。
       </Blank>
@@ -164,7 +171,7 @@ function Settings() {
           isDisabled={!!busy}
           isPending={busy === 'save'}
         >
-          保存
+          {busy === 'save' ? '保存中…' : '保存'}
         </Button>
       </div>
       <div className="settings-layout">
@@ -184,6 +191,7 @@ function Settings() {
             key={revision}
             onSubmit={async (e) => {
               e.preventDefault()
+              if (busy) return
               const form = new FormData(e.currentTarget)
               const value = (name: string) =>
                 String(form.get(name) ?? '').trim()
@@ -383,11 +391,12 @@ function Settings() {
                 <div className="actions">
                   <Button
                     variant="ghost"
-                    isDisabled={!!busy || probe.isFetching}
+                    isDisabled={!!busy}
+                    isPending={probe.isFetching}
                     onPress={() => void probe.refetch()}
                   >
                     <RefreshCw />
-                    重新检测
+                    {probe.isFetching ? '检测中…' : '重新检测'}
                   </Button>
                   <Button
                     variant="outline"
@@ -395,7 +404,7 @@ function Settings() {
                     isDisabled={!!busy}
                     onPress={() => void rebuild()}
                   >
-                    重建边缘数据
+                    {busy === 'kv' ? '重建中…' : '重建边缘数据'}
                   </Button>
                 </div>
               </Card.Footer>

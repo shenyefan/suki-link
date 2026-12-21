@@ -55,13 +55,17 @@ export function Editor({
   item,
   close,
   saved,
+  busy,
+  setBusy,
 }: {
   item: Item | undefined
   close: () => void
+  busy: boolean
+  setBusy: (busy: boolean) => void
   saved: (message?: string) => void
 }) {
   const [slug, setSlug] = useState(item?.slug ?? '')
-  const [busy, setBusy] = useState(false)
+  const [generating, setGenerating] = useState(false)
   const zone = getLocalTimeZone()
   const pendingDay = useRef<DateValue | null>(null)
   const dateGroup = useRef<HTMLDivElement>(null)
@@ -76,6 +80,7 @@ export function Editor({
       className="editor"
       onSubmit={async (e) => {
         e.preventDefault()
+        if (busy || generating) return
         const data = new FormData(e.currentTarget)
         const value = (k: string) => String(data.get(k) ?? '')
         const input = linkInput.safeParse({
@@ -125,7 +130,7 @@ export function Editor({
           <Label>目标地址</Label>
           <Input placeholder="https://example.com" maxLength={2048} />
         </TextField>
-        <TextField value={slug} onChange={setSlug}>
+        <TextField isReadOnly={generating} value={slug} onChange={setSlug}>
           <Label>短链名称</Label>
           <div className="actions">
             <Input
@@ -137,16 +142,21 @@ export function Editor({
               type="button"
               isIconOnly
               variant="outline"
-              aria-label="随机生成"
+              isPending={generating}
+              isDisabled={busy}
+              aria-label={generating ? '生成中' : '随机生成'}
               onPress={async () => {
+                setGenerating(true)
                 try {
                   setSlug(randomSlug((await readSettings()).link.slugLength))
                 } catch {
                   toast.danger('读取设置失败')
+                } finally {
+                  setGenerating(false)
                 }
               }}
             >
-              <RefreshCw />
+              <RefreshCw className={generating ? 'animate-spin' : undefined} />
             </Button>
           </div>
         </TextField>
@@ -298,8 +308,8 @@ export function Editor({
         >
           取消
         </Button>
-        <Button type="submit" isPending={busy}>
-          保存
+        <Button type="submit" isDisabled={generating} isPending={busy}>
+          {busy ? '保存中…' : '保存'}
         </Button>
       </Modal.Footer>
     </Form>

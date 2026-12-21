@@ -97,7 +97,7 @@ export function Backup({ refresh }: { refresh: (message: string) => void }) {
           onPress={() => input.current?.click()}
         >
           <ArrowUpFromLine />
-          导入链接
+          {busy === 'import' ? '导入中…' : '导入链接'}
         </Button>
         <Button
           isDisabled={!!busy}
@@ -106,7 +106,7 @@ export function Backup({ refresh }: { refresh: (message: string) => void }) {
           onPress={() => void download()}
         >
           <ArrowDownToLine />
-          导出备份
+          {busy === 'export' ? '导出中…' : '导出备份'}
         </Button>
       </div>
     </>

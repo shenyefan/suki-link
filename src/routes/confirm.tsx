@@ -1,3 +1,4 @@
+import { usePagePending } from '#/features/use-page-pending'
 import { PublicStage, StatusPage } from '#/features/visitor/stage'
 import { createFileRoute } from '@tanstack/react-router'
 import { Button, Form } from '@heroui/react'
@@ -43,6 +44,7 @@ export const Route = createFileRoute('/confirm')({
   component: Confirm,
 })
 function Confirm() {
+  const [busy, setBusy] = usePagePending()
   const url = Route.useLoaderData()
   if (!url) return <StatusPage status={404} title="链接不可用" />
   return (
@@ -51,8 +53,17 @@ function Confirm() {
       <p className="stage-target" dir="ltr">
         {url}
       </p>
-      <Form method="post" className="stage-form">
-        <Button type="submit">继续访问</Button>
+      <Form
+        method="post"
+        onSubmit={(event) => {
+          if (busy) event.preventDefault()
+          else setBusy(true)
+        }}
+        className="stage-form"
+      >
+        <Button type="submit" isPending={busy}>
+          {busy ? '正在跳转…' : '继续访问'}
+        </Button>
       </Form>
     </PublicStage>
   )

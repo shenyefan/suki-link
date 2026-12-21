@@ -1,7 +1,13 @@
 import { Blank } from '#/features/empty'
 
-import { CircleAlert, ChartNoAxesCombined, ArrowRight, X } from 'lucide-react'
-import { createFileRoute } from '@tanstack/react-router'
+import {
+  CircleAlert,
+  ChartNoAxesCombined,
+  ArrowRight,
+  LoaderCircle,
+  X,
+} from 'lucide-react'
+import { createFileRoute, useRouterState } from '@tanstack/react-router'
 import {
   Button,
   Card,
@@ -37,6 +43,9 @@ const titles: Record<string, string> = {
 }
 function Analytics() {
   const { slug } = Route.useSearch()
+  const target = useRouterState({
+    select: (s) => (s.isLoading ? s.location.pathname : null),
+  })
   const navigate = Route.useNavigate()
   const [range, setRange] = useState<'24h' | '7d' | '30d'>('24h')
   const query = useQuery({
@@ -92,11 +101,16 @@ function Analytics() {
           <Button
             size="sm"
             isIconOnly
+            isPending={target === '/dashboard/analytics'}
             aria-label="清除筛选"
             variant="ghost"
             onPress={() => void navigate({ search: { slug: undefined } })}
           >
-            <X />
+            {target === '/dashboard/analytics' ? (
+              <LoaderCircle className="animate-spin" />
+            ) : (
+              <X />
+            )}
           </Button>
         </div>
       )}
@@ -116,9 +130,10 @@ function Analytics() {
             title="尚未连接统计服务"
             action={
               <Button
+                isPending={target === '/dashboard/settings'}
                 onPress={() => void navigate({ to: '/dashboard/settings' })}
               >
-                配置统计服务
+                {target === '/dashboard/settings' ? '加载中…' : '配置统计服务'}
                 <ArrowRight />
               </Button>
             }
@@ -130,8 +145,12 @@ function Analytics() {
             icon={CircleAlert}
             title="统计暂时无法加载"
             action={
-              <Button variant="outline" onPress={() => void query.refetch()}>
-                重新加载
+              <Button
+                variant="outline"
+                isPending={query.isFetching}
+                onPress={() => void query.refetch({ cancelRefetch: false })}
+              >
+                {query.isFetching ? '加载中…' : '重新加载'}
               </Button>
             }
           >
@@ -150,8 +169,12 @@ function Analytics() {
                 查看最近 30 天
               </Button>
             ) : (
-              <Button variant="outline" onPress={() => void query.refetch()}>
-                刷新统计
+              <Button
+                variant="outline"
+                isPending={query.isFetching}
+                onPress={() => void query.refetch({ cancelRefetch: false })}
+              >
+                {query.isFetching ? '刷新中…' : '刷新统计'}
               </Button>
             )
           }

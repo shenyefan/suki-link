@@ -8,6 +8,7 @@ import {
   ChevronsUpDown,
   Link2,
   LogOut,
+  LoaderCircle,
   PanelLeft,
   Search,
   Settings2,
@@ -39,6 +40,7 @@ import {
 import { motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { usePagePending } from '#/features/use-page-pending'
 import { ThemeMenu } from '#/features/theme'
 import { listLinks } from '#/features/links/links.functions'
 import { authClient } from '#/lib/auth-client'
@@ -72,6 +74,11 @@ function Dashboard() {
   const path = useRouterState({
     select: (s) =>
       (s.matches.at(-1)?.pathname ?? s.location.pathname).replace(/\/$/, ''),
+  })
+  const [loggingOut, setLoggingOut] = usePagePending()
+  const [saving, setSaving] = useState(false)
+  const target = useRouterState({
+    select: (s) => (s.isLoading ? s.location.pathname : null),
   })
   const [rail, setRail] = useState(false)
   const [drawer, setDrawer] = useState(false)
@@ -116,6 +123,7 @@ function Dashboard() {
     }
   }, [])
   function go(to: (typeof pages)[number]['path']) {
+    if (target === to) return
     setDrawer(false)
     setPalette(false)
     setFilter('')
@@ -156,6 +164,7 @@ function Dashboard() {
                 aria-label={label}
                 aria-current={path === to ? 'page' : false}
                 variant="ghost"
+                isPending={target === to}
                 onPress={() => go(to)}
               >
                 {path === to && (
@@ -165,7 +174,11 @@ function Dashboard() {
                     transition={{ type: 'spring', stiffness: 410, damping: 38 }}
                   />
                 )}
-                <Icon />
+                {target === to ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : (
+                  <Icon />
+                )}
                 {!compact && <span>{label}</span>}
               </Button>
               <Tooltip.Content placement="right">{label}</Tooltip.Content>
@@ -175,26 +188,40 @@ function Dashboard() {
         <div className="profile-wrap">
           <Separator />
           <Dropdown>
-            <Button className="profile" variant="ghost" aria-label="账户菜单">
-              <Avatar size="sm">
-                <Avatar.Image
-                  src={admin.image ?? undefined}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  loading="eager"
-                  decoding="async"
-                />
-                <Avatar.Fallback>
-                  {(admin.name || admin.email)[0]?.toUpperCase()}
-                </Avatar.Fallback>
-              </Avatar>
-              {!compact && (
+            <Button
+              className="profile"
+              variant="ghost"
+              isPending={loggingOut}
+              aria-label={loggingOut ? '正在退出登录' : '账户菜单'}
+            >
+              {loggingOut ? (
                 <>
-                  <span className="profile-info">
-                    {admin.name || '管理员'}
-                    <small>{admin.email}</small>
-                  </span>
-                  <ChevronsUpDown />
+                  <LoaderCircle className="animate-spin" />
+                  {!compact && '正在退出…'}
+                </>
+              ) : (
+                <>
+                  <Avatar size="sm">
+                    <Avatar.Image
+                      src={admin.image ?? undefined}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      loading="eager"
+                      decoding="async"
+                    />
+                    <Avatar.Fallback>
+                      {(admin.name || admin.email)[0]?.toUpperCase()}
+                    </Avatar.Fallback>
+                  </Avatar>
+                  {!compact && (
+                    <>
+                      <span className="profile-info">
+                        {admin.name || '管理员'}
+                        <small>{admin.email}</small>
+                      </span>
+                      <ChevronsUpDown />
+                    </>
+                  )}
                 </>
               )}
             </Button>
@@ -202,11 +229,16 @@ function Dashboard() {
               <Dropdown.Menu
                 aria-label="账户菜单"
                 onAction={async () => {
+                  if (loggingOut) return
+                  setLoggingOut(true)
+                  const notice = toast('正在退出登录…')
                   try {
                     const r = await authClient.signOut()
                     if (r.error) throw new Error()
                     location.replace('/login')
                   } catch {
+                    toast.close(notice)
+                    setLoggingOut(false)
                     toast.danger('退出失败，请重试')
                   }
                 }}
@@ -305,12 +337,12 @@ function Dashboard() {
         <Modal.Backdrop
           isOpen
           onOpenChange={(open) => {
-            if (!open) setEditing(null)
+            if (!open && !saving) setEditing(null)
           }}
         >
           <Modal.Container placement="center" className="p-3">
             <Modal.Dialog className="link-dialog">
-              <Modal.CloseTrigger aria-label="关闭" />
+              {!saving && <Modal.CloseTrigger aria-label="关闭" />}
               <Modal.Header>
                 <Modal.Heading>
                   <Link2 />
@@ -318,6 +350,8 @@ function Dashboard() {
                 </Modal.Heading>
               </Modal.Header>
               <Editor
+                busy={saving}
+                setBusy={setSaving}
                 item={editing}
                 close={() => setEditing(null)}
                 saved={() => {
@@ -444,9 +478,10 @@ function Commands({
                 {query.isError ? (
                   <Button
                     variant="outline"
-                    onPress={() => void query.refetch()}
+                    isPending={query.isFetching}
+                    onPress={() => void query.refetch({ cancelRefetch: false })}
                   >
-                    重新搜索
+                    {query.isFetching ? '搜索中…' : '重新搜索'}
                   </Button>
                 ) : (
                   <Button variant="ghost" onPress={() => setText('')}>

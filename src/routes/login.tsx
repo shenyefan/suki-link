@@ -1,7 +1,8 @@
 import { PublicStage } from '#/features/visitor/stage'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { Button, toast } from '@heroui/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import { usePagePending } from '#/features/use-page-pending'
 import { authClient } from '#/lib/auth-client'
 import { returnPath, sessionQuery } from '#/lib/session'
 
@@ -30,7 +31,7 @@ function Login() {
           : '登录未完成，请重试或联系管理员。',
     )
   }, [search.error])
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = usePagePending()
   const autoStarted = useRef(false)
   const login = useCallback(async () => {
     setBusy(true)
@@ -41,10 +42,9 @@ function Login() {
         callbackURL: returnPath(search.redirect),
         errorCallbackURL: '/login',
       })
-      if (result.error) toast.danger('暂时无法连接 SUKI ID，请稍后重试。')
+      if (result.error || !result.data.url) throw new Error()
     } catch {
       toast.danger('暂时无法连接 SUKI ID，请稍后重试。')
-    } finally {
       setBusy(false)
     }
   }, [search.redirect])
@@ -60,7 +60,7 @@ function Login() {
     <PublicStage caption="SIGN IN">
       <h1>SUKI Link</h1>
       <Button isPending={busy} onPress={login}>
-        使用 SUKI ID 登录
+        {busy ? '正在跳转…' : '使用 SUKI ID 登录'}
       </Button>
     </PublicStage>
   )

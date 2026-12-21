@@ -1,7 +1,7 @@
 import { PublicStage } from '#/features/visitor/stage'
 import { createFileRoute } from '@tanstack/react-router'
 import { Button, toast, Form, TextField, Label, Input } from '@heroui/react'
-import { useState } from 'react'
+import { usePagePending } from '#/features/use-page-pending'
 import { verifyLink } from '#/features/visitor/visitor.functions'
 import { slugInput } from '#/features/links/link-input'
 
@@ -19,7 +19,7 @@ export const Route = createFileRoute('/password')({
 function Password() {
   const { slug, q } = Route.useSearch()
 
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = usePagePending()
   return (
     <PublicStage caption="PROTECTED">
       <h1>输入访问密码</h1>
@@ -31,6 +31,7 @@ function Password() {
         validationBehavior="aria"
         onSubmit={async (e) => {
           e.preventDefault()
+          if (busy) return
           const password = String(new FormData(e.currentTarget).get('password'))
           if (!password) {
             toast.danger('请输入访问密码')
@@ -42,12 +43,13 @@ function Password() {
               const url = new URL('/' + slug, location.origin)
               url.search = q
               location.replace(url.href)
-            } else toast.danger('密码不正确或链接已失效')
+              return
+            }
+            toast.danger('密码不正确或链接已失效')
           } catch {
             toast.danger('验证失败，请稍后重试')
-          } finally {
-            setBusy(false)
           }
+          setBusy(false)
         }}
       >
         <TextField name="password" isRequired>
@@ -56,7 +58,7 @@ function Password() {
         </TextField>
 
         <Button type="submit" isPending={busy}>
-          验证并继续
+          {busy ? '验证中…' : '验证并继续'}
         </Button>
       </Form>
     </PublicStage>

@@ -1,6 +1,6 @@
 import { writeError } from '#/features/write-error'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   infiniteQueryOptions,
   useInfiniteQuery,
@@ -22,6 +22,7 @@ import {
   Check,
   Clock,
   Copy,
+  LoaderCircle,
   Ellipsis,
   ExternalLink,
   EyeOff,
@@ -59,6 +60,13 @@ export function linkPage(search: string, sort: keyof typeof orders) {
   })
 }
 export function Links() {
+  const targetSlug = useRouterState({
+    select: (s) =>
+      s.isLoading && s.location.pathname === '/dashboard/analytics'
+        ? s.location.search.slug
+        : undefined,
+  })
+  const [copying, setCopying] = useState('')
   const navigate = useNavigate()
   const client = useQueryClient()
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -177,8 +185,12 @@ export function Links() {
           icon={CircleAlert}
           title="无法加载链接"
           action={
-            <Button variant="outline" onPress={() => void query.refetch()}>
-              重新加载
+            <Button
+              variant="outline"
+              isPending={query.isFetching}
+              onPress={() => void query.refetch({ cancelRefetch: false })}
+            >
+              {query.isFetching ? '加载中…' : '重新加载'}
             </Button>
           }
         >
@@ -225,6 +237,8 @@ export function Links() {
               search: { slug: item.slug },
             })
           const copy = async () => {
+            if (copying) return
+            setCopying(item.id)
             try {
               await navigator.clipboard.writeText(href)
               setCopied(item.id)
@@ -232,6 +246,8 @@ export function Links() {
               toast('已复制短链')
             } catch {
               toast.danger('复制失败，请检查剪贴板权限')
+            } finally {
+              setCopying('')
             }
           }
           const flags = [
@@ -261,11 +277,16 @@ export function Links() {
                   <Button
                     variant="ghost"
                     className="card-target"
+                    isPending={targetSlug === item.slug}
                     onPress={stats}
                     aria-label={'查看 /' + item.slug + ' 的统计'}
                   >
                     <span className="slug-icon">
-                      <Link2 />
+                      {targetSlug === item.slug ? (
+                        <LoaderCircle className="animate-spin" />
+                      ) : (
+                        <Link2 />
+                      )}
                     </span>
                     <span className="short-url" title={href}>
                       <span>{base.replace(/^https?:\/\//, '')}/</span>
@@ -277,10 +298,18 @@ export function Links() {
                       variant="ghost"
                       isIconOnly
                       size="sm"
-                      aria-label="复制短链"
+                      isPending={copying === item.id}
+                      isDisabled={!!copying && copying !== item.id}
+                      aria-label={copying === item.id ? '复制中' : '复制短链'}
                       onPress={copy}
                     >
-                      {copied === item.id ? <Check /> : <Copy />}
+                      {copying === item.id ? (
+                        <LoaderCircle className="animate-spin" />
+                      ) : copied === item.id ? (
+                        <Check />
+                      ) : (
+                        <Copy />
+                      )}
                     </Button>
                     <Tooltip.Content>复制短链</Tooltip.Content>
                   </Tooltip>
@@ -425,7 +454,7 @@ export function Links() {
         >
           <Modal.Container placement="center" className="p-3">
             <Modal.Dialog className="link-dialog">
-              <Modal.CloseTrigger aria-label="关闭" />
+              {!busy && <Modal.CloseTrigger aria-label="关闭" />}
               <Modal.Header>
                 <Modal.Heading>
                   {dialog.kind === 'delete' ? (
@@ -463,7 +492,11 @@ export function Links() {
                     删除 /{dialog.item.slug} 后无法恢复，访问记录也会删除。
                   </Modal.Body>
                   <Modal.Footer>
-                    <Button variant="outline" onPress={() => setDialog(null)}>
+                    <Button
+                      variant="outline"
+                      isDisabled={busy}
+                      onPress={() => setDialog(null)}
+                    >
                       取消
                     </Button>
                     <Button
@@ -471,12 +504,14 @@ export function Links() {
                       isPending={busy}
                       onPress={() => void remove(dialog.item)}
                     >
-                      删除
+                      {busy ? '删除中…' : '删除'}
                     </Button>
                   </Modal.Footer>
                 </>
               ) : (
                 <Editor
+                  busy={busy}
+                  setBusy={setBusy}
                   item={dialog.kind === 'edit' ? dialog.item : undefined}
                   close={() => setDialog(null)}
                   saved={() =>
