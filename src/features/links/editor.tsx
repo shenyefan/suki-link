@@ -42,11 +42,11 @@ export function Toggle({
 }) {
   return (
     <Switch name={name} defaultSelected={on}>
-      <Switch.Control>
-        <Switch.Thumb />
-      </Switch.Control>
       <Switch.Content>
         <Label>{label}</Label>
+        <Switch.Control>
+          <Switch.Thumb />
+        </Switch.Control>
       </Switch.Content>
     </Switch>
   )

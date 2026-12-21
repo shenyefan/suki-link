@@ -633,9 +633,8 @@
     padding-top: 16px;
     border-top: 1px solid var(--border);
   }
-  .options .switch {
+  .options .switch__content {
     width: 100%;
-    flex-direction: row-reverse;
     justify-content: space-between;
   }
   .settings-layout {
