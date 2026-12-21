@@ -1,12 +1,13 @@
 import { PublicStage } from '#/features/visitor/stage'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { Button, toast } from '@heroui/react'
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { authClient } from '#/lib/auth-client'
 import { returnPath, sessionQuery } from '#/lib/session'
 
 export const Route = createFileRoute('/login')({
   validateSearch: (search: Record<string, unknown>) => ({
+    ...(search.auto === true || search.auto === 'true' ? { auto: true } : {}),
     redirect:
       search.redirect === undefined ? undefined : returnPath(search.redirect),
     error: typeof search.error === 'string' ? search.error : undefined,
@@ -30,7 +31,8 @@ function Login() {
     )
   }, [search.error])
   const [busy, setBusy] = useState(false)
-  async function login() {
+  const autoStarted = useRef(false)
+  const login = useCallback(async () => {
     setBusy(true)
 
     try {
@@ -45,7 +47,15 @@ function Login() {
     } finally {
       setBusy(false)
     }
-  }
+  }, [search.redirect])
+
+  useEffect(() => {
+    if (!search.auto || search.error !== undefined || autoStarted.current)
+      return
+    autoStarted.current = true
+    void login()
+  }, [search.auto, search.error, login])
+
   return (
     <PublicStage caption="SIGN IN">
       <h1>SUKI Link</h1>
