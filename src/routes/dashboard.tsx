@@ -181,6 +181,8 @@ function Dashboard() {
                   src={admin.image ?? undefined}
                   alt=""
                   referrerPolicy="no-referrer"
+                  loading="eager"
+                  decoding="async"
                 />
                 <Avatar.Fallback>
                   {(admin.name || admin.email)[0]?.toUpperCase()}
@@ -267,7 +269,7 @@ function Dashboard() {
         <main>
           <motion.div
             key={path}
-            initial={{ opacity: 0.65 }}
+            initial={false}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.15, ease: 'easeOut' }}
           >
