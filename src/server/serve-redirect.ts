@@ -1,3 +1,4 @@
+import { cloakingTitle } from './page-title'
 import '@tanstack/react-start/server-only'
 import { resolveRequest, requestSlug } from './redirect'
 import { getLinks } from './links'
@@ -17,12 +18,18 @@ export async function serveRedirect(request: Request) {
     if (key === 'c_site') return (await settingsStore()).site()
     return JSON.stringify(await (await getLinks()).projection(key.slice(2)))
   }
-  return resolveRequest(request, read, platform.secret, (id) => {
-    if (analytics.kind === 'database')
-      analytics.defer(
-        countVisit(id, request.headers, analytics.countryHeader).catch(() =>
-          console.error('访问计数失败'),
-        ),
-      )
-  })
+  return resolveRequest(
+    request,
+    read,
+    platform.secret,
+    (id) => {
+      if (analytics.kind === 'database')
+        analytics.defer(
+          countVisit(id, request.headers, analytics.countryHeader).catch(() =>
+            console.error('访问计数失败'),
+          ),
+        )
+    },
+    cloakingTitle,
+  )
 }

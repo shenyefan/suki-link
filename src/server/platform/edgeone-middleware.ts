@@ -1,6 +1,9 @@
+import { cachedTitle } from '../read-title'
+import { titleFetch } from '../title-worker'
 import { documentResponse } from '../document-response'
 import { requestSlug, resolveRequest } from '../redirect'
 
+const cloakingTitle = cachedTitle(titleFetch)
 declare const links_kv: { get: (key: string) => Promise<string | null> }
 export async function middleware({
   request,
@@ -20,6 +23,8 @@ export async function middleware({
     request,
     (key) => links_kv.get(key),
     env.BETTER_AUTH_SECRET,
+    undefined,
+    cloakingTitle,
   )
   if (response?.status === 503) return viaServer()
   return response ? documentResponse(request, response) : next()

@@ -1,3 +1,4 @@
+import { cloakingTitle } from './page-title'
 import '@tanstack/react-start/server-only'
 import { getLinks } from './links'
 import type { LinkRow } from './links'
@@ -101,5 +102,6 @@ export async function confirmation(
           ),
         )
     },
+    cloakingTitle,
   )
 }

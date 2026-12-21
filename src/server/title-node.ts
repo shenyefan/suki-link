@@ -18,7 +18,11 @@ export async function titleFetch(url: URL, signal: AbortSignal) {
         signal,
         family: 4,
         lookup: (_host, _opts, cb) => cb(null, address, 4),
-        headers: { accept: 'text/html', 'accept-encoding': 'identity' },
+        headers: {
+          accept: 'text/html',
+          'x-suki-title-fetch': '1',
+          'accept-encoding': 'identity',
+        },
       },
       (res) => {
         const headers = new Headers()

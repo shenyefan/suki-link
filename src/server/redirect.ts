@@ -164,6 +164,13 @@ function redirect(location: string, status = 302) {
     },
   })
 }
+function escapeHtml(value: string) {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+}
 export async function resolveRedirect(
   request: Request,
   slug: string,
@@ -171,6 +178,7 @@ export async function resolveRedirect(
   site: Site | null,
   secret: string,
   success?: (id: string) => void,
+  getTitle?: (target: string) => Promise<string | null>,
 ) {
   if (
     !record ||
@@ -216,15 +224,15 @@ export async function resolveRedirect(
   if (request.method === 'GET') success?.(record.id)
   const target = destination(record, search)
   if (record.cloaking) {
-    const escaped = target
-      .replaceAll('&', '&amp;')
-      .replaceAll('"', '&quot;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-    const html =
-      '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><iframe style="position:fixed;inset:0;width:100%;height:100%;border:0" src="' +
-      escaped +
-      '"></iframe>'
+    const url = new URL(target)
+    // 只抓取已保存的地址，避免把访客透传的参数用于服务器请求。
+    const title =
+      request.method === 'GET' &&
+      url.origin !== new URL(request.url).origin &&
+      !request.headers.has('x-suki-title-fetch')
+        ? await getTitle?.(record.url)
+        : null
+    const html = `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title || url.hostname)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><iframe style="position:fixed;inset:0;width:100%;height:100%;border:0" src="${escapeHtml(target)}"></iframe>`
     return new Response(request.method === 'HEAD' ? null : html, {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
@@ -312,6 +320,7 @@ export async function resolveRequest(
   read: (key: string) => Promise<string | null>,
   secret: string,
   success?: (id: string) => void,
+  getTitle?: (target: string) => Promise<string | null>,
 ) {
   const url = new URL(request.url)
   const home = url.pathname === '/' && ['GET', 'HEAD'].includes(request.method)
@@ -333,5 +342,5 @@ export async function resolveRequest(
     })
   }
   if (!slug) return site?.homeUrl ? redirect(site.homeUrl) : null
-  return resolveRedirect(request, slug, link, site, secret, success)
+  return resolveRedirect(request, slug, link, site, secret, success, getTitle)
 }
